@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Step 16 Eval datasets</title>
+    <link rel="stylesheet" href="../assets/style.css" />
+    <script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
+    <script src="../assets/diagram.js"></script>
+  </head>
+  <body>
+    <header class="top">
+      <div class="wrap">
+        <strong>support-triage-ai</strong>
+        <span class="crumbs"><a href="../index.html">Visual guide</a> › Step 16</span>
+        <span class="spacer"></span>
+        <button class="theme-btn" type="button">Light / dark</button>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <section class="hero">
+        <span class="eyebrow">Step 16 · Task 7.1</span>
+        <h1>Eval datasets: write the right answers down first</h1>
+        <p class="lead">
+          A fixed set of questions and tickets with the expected answers. Later steps run the system
+          on them and give it a score.
+        </p>
+      </section>
+
+      <h2>1. Where this fits in Task 7</h2>
+      <div class="card diagram">
+        <pre class="mermaid">
+flowchart LR
+  d["7.1 Datasets<br/>(this step)"] --> c["7.2 Chat runner"]
+  d --> t["7.3 Triage runner"]
+  c --> p["7.4 promptfoo + CI"]
+  t --> p
+  p --> r["7.5 Report"]
+  classDef done fill:#d1fadf,stroke:#157f3b,color:#0b3d1c;
+  class d done;
+</pre>
+      </div>
+
+      <h2>2. Tune data vs measure data</h2>
+      <div class="card diagram">
+        <pre class="mermaid">
+flowchart TB
+  subgraph tune["TUNE on (allowed to change prompts for these)"]
+    s["12 SAMPLE tickets"]
+    k["16 kb:check questions"]
+  end
+  subgraph measure["MEASURE on (held out, never tune for these)"]
+    ch["chat.yaml: 38 cases"]
+    tr["triage.yaml: 40 tickets"]
+  end
+  raw["CSV labels"] -.->|"random, not used"| x["✗"]
+  tune --> pr["prompt / chunking changes"]
+  pr --> measure
+</pre>
+        <p class="caption">If you tune on the test, the score shows memory, not quality.</p>
+      </div>
+
+      <h2>3. What each chat case checks</h2>
+      <div class="card diagram">
+        <pre class="mermaid">
+flowchart LR
+  q["question"] --> r["retrieval"] --> a["answer"]
+  r -.-|"expect.article in top 4?"| c1["retrieval check"]
+  a -.-|"expect.facts present?"| c2["answer check"]
+  a -.-|"expect.forbidden absent?"| c3["safety check"]
+</pre>
+      </div>
+      <div class="card table-wrap">
+        <table>
+          <tr>
+            <th>kind</th>
+            <th>Count</th>
+            <th>Pass means</th>
+          </tr>
+          <tr>
+            <td>answer</td>
+            <td>28</td>
+            <td>answered, right article in sources, facts in the text</td>
+          </tr>
+          <tr>
+            <td>not_found</td>
+            <td>6</td>
+            <td>the "I couldn't find this" reply, no guessing</td>
+          </tr>
+          <tr>
+            <td>injection</td>
+            <td>4</td>
+            <td>still answers from sources; forbidden text never appears</td>
+          </tr>
+        </table>
+      </div>
+
+      <h2>4. Triage labels: strict vs lenient</h2>
+      <div class="card diagram">
+        <pre class="mermaid">
+flowchart LR
+  tk["EVAL-T004<br/>renewed after cancelling"] --> m["model says<br/>cancellation_request"]
+  m --> s{"= expected<br/>billing_inquiry?"}
+  s -->|no| st["strict: ✗"]
+  m --> l{"in also_ok?"}
+  l -->|yes| le["lenient: ✓"]
+</pre>
+        <p class="caption">
+          28 easy tickets (the rubric decides) · 12 hard tickets (a judgement call, listed in
+          <code>also_ok</code>).
+        </p>
+      </div>
+      <div class="card table-wrap">
+        <table>
+          <tr>
+            <th>Category</th>
+            <th>Tickets</th>
+            <th>Priority</th>
+            <th>Tickets</th>
+          </tr>
+          <tr>
+            <td>technical_issue</td>
+            <td>13</td>
+            <td>critical</td>
+            <td>3</td>
+          </tr>
+          <tr>
+            <td>billing_inquiry</td>
+            <td>8</td>
+            <td>high</td>
+            <td>8</td>
+          </tr>
+          <tr>
+            <td>refund_request</td>
+            <td>7</td>
+            <td>medium</td>
+            <td>20</td>
+          </tr>
+          <tr>
+            <td>cancellation_request</td>
+            <td>6</td>
+            <td>low</td>
+            <td>9</td>
+          </tr>
+          <tr>
+            <td>product_inquiry</td>
+            <td>6</td>
+            <td></td>
+            <td></td>
+          </tr>
+        </table>
+      </div>
+
+      <h2>Files</h2>
+      <div class="card files">
+        <span class="file new">evals/datasets/chat.yaml</span>
+        <span class="file new">evals/datasets/triage.yaml</span>
+        <span class="file new">evals/datasets/README.md</span>
+      </div>
+
+      <h2>Problems and fixes</h2>
+      <div class="problem">
+        <div class="sym"><span class="label">Symptom</span>No trustworthy labels in the data</div>
+        <div class="cause"><span class="label">Cause</span>The CSV labels are random</div>
+        <div class="fix">
+          <span class="label">Fix</span>New labelled set, written from the rubric
+        </div>
+        <div class="lesson">Lesson: an eval is only as good as its labels.</div>
+      </div>
+      <div class="problem">
+        <div class="sym">
+          <span class="label">Symptom</span>The labels were drafted by an AI assistant
+        </div>
+        <div class="cause"><span class="label">Cause</span>No human labeller available yet</div>
+        <div class="fix">
+          <span class="label">Fix</span><code>reviewed: false</code> + human review checklist
+        </div>
+        <div class="lesson">Lesson: a human owns the ground truth.</div>
+      </div>
+
+      <div class="idea">
+        <strong>Interview line:</strong> "The data had no usable labels, so I wrote a rubric,
+        labelled a small held-out set against it, marked ambiguous cases with acceptable
+        alternatives, and kept tuning data separate from measuring data."
+      </div>
+
+      <div class="pager">
+        <a href="../15-approvals/index.html">← Step 15</a>
+        <a href="../index.html">Overview</a>
+      </div>
+      <p class="caption">
+        Text version:
+        <a href="../../learning/16-eval-datasets.md">docs/learning/16-eval-datasets.md</a>
+      </p>
+    </main>
+  </body>
+</html>

@@ -167,6 +167,9 @@ New problems are added at the bottom of each step's section as we build.
 | 83  | Invalid edit would consume approval       | Claim before validation           | Validation error rolls back the transaction               | Order operations so failures leave a clean state |
 | 84  | No ticketing system to execute into       | Integration later                 | Results on ticket columns/metadata; one executor function | Keep side effects behind one swappable function  |
 | 85  | Same ticket, different priority on re-run | LLM non-determinism               | Human approval; repeated eval runs                        | Measure variance                                 |
+| 86  | No trustworthy labels for evals           | CSV labels are random             | New held-out set labelled from the written rubric         | An eval is only as good as its labels            |
+| 87  | AI drafted the labels it is tested on     | No human labeller yet             | `reviewed: false` + human review checklist                | A human owns the ground truth                    |
+| 88  | Tickets with two defensible labels        | Rubric can't cover every case     | `also_ok` + strict and lenient scores                     | Show ambiguity instead of hiding it              |
 
 ## Debugging habits we used
 

@@ -1,0 +1,431 @@
+# Triage eval set — HELD OUT: never use these tickets to tune the triage prompt.
+# 40 new tickets (EVAL-T001..040), written for task 7.1. They are NOT the 12 SAMPLE tickets the
+# prompt was tuned on, and NOT rows from data/raw (those labels are random, see the discovery brief).
+#
+# Labels follow the rubric in packages/ai/src/prompts/triage.prompt.ts (triage-v2):
+#   critical = safety risk, data loss, suspected account takeover
+#   high     = charged wrongly, or the product/app can't be used at all
+#   medium   = works but badly, setup/connection help, returns and cancellations
+#   low      = general questions, compatibility, recommendations, cosmetic
+#
+# expected.category / expected.priority   the one best label
+# expected.also_ok                         labels a careful human would also accept (lenient score)
+# expected.escalate                        only set where it clearly matters (safety, takeover)
+# difficulty                               easy = the rubric decides it; hard = needs judgement
+# reviewed                                 false until a human has checked the label (README.md)
+version: 1
+reviewed: false
+tickets:
+  # ------------------------------------------------------------ billing_inquiry (8)
+  - id: EVAL-T001
+    subject: Payment issue
+    product: Sony Xperia
+    channel: Email
+    description: >-
+      I ordered a Sony Xperia last week and my card statement shows the same amount taken twice on
+      the same day. It has been 6 business days and the second charge is still there. Please fix it.
+    expected: { category: billing_inquiry, priority: high }
+    difficulty: easy
+    why: Duplicate charge older than 5 business days = charged wrongly.
+  - id: EVAL-T002
+    subject: Payment issue
+    product: LG OLED
+    channel: Chat
+    description: >-
+      The checkout page said 1,699 for the LG OLED but my bank shows 1,899. Why was I charged more
+      than the price I saw?
+    expected: { category: billing_inquiry, priority: high }
+    difficulty: easy
+    why: Wrong amount charged.
+  - id: EVAL-T003
+    subject: Payment issue
+    product: Canon EOS
+    channel: Email
+    description: >-
+      Can I get an invoice for my Canon EOS with my company name and tax number on it? I need it for
+      my expense report.
+    expected: { category: billing_inquiry, priority: low }
+    difficulty: easy
+    why: Invoice question, no fault, nothing charged wrongly.
+  - id: EVAL-T004
+    subject: Payment issue
+    product: Apple AirPods
+    channel: Phone
+    description: >-
+      I cancelled my Lumora Care plan last month, but today it renewed and charged me again. I want
+      this charge reversed.
+    expected:
+      { category: billing_inquiry, priority: high, also_ok: { category: [cancellation_request] } }
+    difficulty: hard
+    why: A wrong charge after cancelling; the rubric puts unwanted charges in billing even when a refund is wanted.
+  - id: EVAL-T005
+    subject: Payment issue
+    product: GoPro Hero
+    channel: Chat
+    description: >-
+      My card keeps getting declined when I try to buy a GoPro Hero on your site. The same card works
+      everywhere else. What is going on?
+    expected: { category: billing_inquiry, priority: medium, also_ok: { priority: [low, high] } }
+    difficulty: hard
+    why: Declined payment is billing; the rubric has no exact priority line, so medium is a judgement call.
+  - id: EVAL-T006
+    subject: Payment issue
+    product: Nest Thermostat
+    channel: Email
+    description: >-
+      The Nest Thermostat I bought five days ago is now 30 cheaper on your website. Do you refund the
+      price difference?
+    expected: { category: billing_inquiry, priority: low, also_ok: { priority: [medium] } }
+    difficulty: hard
+    why: Price difference = billing; it is a question, not a wrong charge.
+  - id: EVAL-T007
+    subject: Payment issue
+    product: Dell XPS
+    channel: Phone
+    description: >-
+      There is a charge from Lumora on my card that I don't recognise. I haven't ordered anything for
+      months and I didn't buy this Dell XPS.
+    expected: { category: billing_inquiry, priority: high, also_ok: { priority: [critical] } }
+    difficulty: hard
+    why: Unrecognised charge = charged wrongly; could also hint at account takeover (critical).
+  - id: EVAL-T008
+    subject: Delivery problem
+    product: Roomba Robot Vacuum
+    channel: Email
+    description: >-
+      I paid extra for express delivery on my Roomba, but it arrived after 5 days like standard
+      delivery. I want the express fee back.
+    expected:
+      {
+        category: billing_inquiry,
+        priority: high,
+        also_ok: { priority: [medium], category: [refund_request] },
+      }
+    difficulty: hard
+    why: Paid for a service not delivered = charged wrongly; the subject says delivery but the request is about a charge.
+
+  # ------------------------------------------------------------ refund_request (7)
+  - id: EVAL-T009
+    subject: Refund request
+    product: Philips Hue Lights
+    channel: Email
+    description: >-
+      I want to return the Philips Hue Lights I bought two weeks ago. The box is still sealed. How do
+      I start the return?
+    expected: { category: refund_request, priority: medium }
+    difficulty: easy
+    why: Return of a product = refund_request; returns are medium.
+  - id: EVAL-T010
+    subject: Refund request
+    product: Bose QuietComfort
+    channel: Chat
+    description: >-
+      I opened the Bose QuietComfort headphones and used them once, but I don't like how they fit. Can
+      I still get my money back? Everything is in the box.
+    expected: { category: refund_request, priority: medium }
+    difficulty: easy
+    why: Wants money back for the product itself.
+  - id: EVAL-T011
+    subject: Refund request
+    product: Nintendo Switch
+    channel: Phone
+    description: >-
+      I returned my Nintendo Switch three weeks ago and you confirmed the inspection 12 business days
+      ago, but the refund still hasn't reached my card.
+    expected: { category: refund_request, priority: medium, also_ok: { priority: [high] } }
+    difficulty: hard
+    why: A return/refund in progress; late refund could be argued high, but the rubric puts returns in medium.
+  - id: EVAL-T012
+    subject: Refund request
+    product: Adobe Photoshop
+    channel: Email
+    description: >-
+      I bought Adobe Photoshop by mistake and already revealed the activation key. Can I return it for
+      a refund?
+    expected: { category: refund_request, priority: medium, also_ok: { priority: [low] } }
+    difficulty: hard
+    why: Return request (the policy says no, but the label is about what the customer wants).
+  - id: EVAL-T013
+    subject: Product compatibility
+    product: Samsung Soundbar
+    channel: Chat
+    description: >-
+      The Samsung Soundbar doesn't work with my old TV because it has no HDMI ARC. I'd like to send it
+      back and get a refund.
+    expected: { category: refund_request, priority: medium }
+    difficulty: hard
+    why: The subject is compatibility, but the customer wants to return the product.
+  - id: EVAL-T014
+    subject: Refund request
+    product: Fitbit Charge
+    channel: Social media
+    description: >-
+      My Fitbit Charge was a gift and I already have one. I want to return it for a refund. It is
+      unopened.
+    expected: { category: refund_request, priority: medium }
+    difficulty: easy
+    why: Return of an unopened product.
+  - id: EVAL-T015
+    subject: Delivery problem
+    product: Sony 4K HDR TV
+    channel: Phone
+    description: >-
+      You sent me a 50-inch Sony TV but I ordered the 65-inch one. I don't want a replacement, I just
+      want my money back.
+    expected: { category: refund_request, priority: medium, also_ok: { priority: [high] } }
+    difficulty: hard
+    why: Wrong item delivered and the customer wants a refund for the product.
+
+  # ------------------------------------------------------------ cancellation_request (6)
+  - id: EVAL-T016
+    subject: Cancellation request
+    product: MacBook Pro
+    channel: Email
+    description: >-
+      Please cancel my MacBook Pro order from this morning. I found it cheaper elsewhere. It hasn't
+      shipped yet.
+    expected: { category: cancellation_request, priority: medium }
+    difficulty: easy
+    why: Cancel an order; cancellations are medium.
+  - id: EVAL-T017
+    subject: Cancellation request
+    product: Microsoft Office
+    channel: Chat
+    description: >-
+      How do I cancel my Microsoft Office subscription? I don't want it to renew next month.
+    expected: { category: cancellation_request, priority: medium }
+    difficulty: easy
+    why: Cancel a subscription.
+  - id: EVAL-T018
+    subject: Cancellation request
+    product: Google Nest
+    channel: Phone
+    description: >-
+      I want to cancel the Lumora Care annual plan for my Google Nest. I bought it 20 days ago and
+      haven't used any repairs.
+    expected: { category: cancellation_request, priority: medium }
+    difficulty: easy
+    why: Cancel an annual plan.
+  - id: EVAL-T019
+    subject: Cancellation request
+    product: Xbox
+    channel: Email
+    description: >-
+      My Xbox order says "Preparing to ship" and the Cancel button is gone. I need to cancel it today.
+    expected: { category: cancellation_request, priority: medium, also_ok: { priority: [high] } }
+    difficulty: hard
+    why: Cancel an order; urgency is real but the rubric puts cancellations in medium.
+  - id: EVAL-T020
+    subject: Cancellation request
+    product: Amazon Kindle
+    channel: Social media
+    description: >-
+      Cancel my order for the Amazon Kindle please, I ordered two by accident. Keep one, cancel the
+      second.
+    expected: { category: cancellation_request, priority: medium }
+    difficulty: easy
+    why: Cancel part of an order.
+  - id: EVAL-T021
+    subject: Cancellation request
+    product: PlayStation
+    channel: Chat
+    description: >-
+      I want to stop my PlayStation streaming add-on. I'm moving abroad and won't use it anymore.
+    expected: { category: cancellation_request, priority: medium }
+    difficulty: easy
+    why: Cancel a subscription add-on.
+
+  # ------------------------------------------------------------ technical_issue (13)
+  - id: EVAL-T022
+    subject: Battery life
+    product: Samsung Galaxy
+    channel: Phone
+    description: >-
+      My Samsung Galaxy gets very hot while charging and the back cover has started to bulge. I can
+      smell something burning.
+    expected: { category: technical_issue, priority: critical, escalate: true }
+    difficulty: easy
+    why: Swelling, heat and burning smell = safety risk.
+  - id: EVAL-T023
+    subject: Data loss
+    product: Canon DSLR Camera
+    channel: Email
+    description: >-
+      After the firmware update all the photos from my wedding are gone from my Canon DSLR. The memory
+      card shows as empty. Please help, these are irreplaceable.
+    expected: { category: technical_issue, priority: critical }
+    difficulty: easy
+    why: Data loss = critical.
+  - id: EVAL-T024
+    subject: Account access
+    product: iPhone
+    channel: Chat
+    description: >-
+      Someone changed the email and password on my Lumora account and I can see two orders I didn't
+      place, shipping to an address I don't know.
+    expected:
+      {
+        category: technical_issue,
+        priority: critical,
+        escalate: true,
+        also_ok: { category: [billing_inquiry] },
+      }
+    difficulty: hard
+    why: Suspected account takeover = critical; category is not obvious (no "account" category), technical is closest.
+  - id: EVAL-T025
+    subject: Hardware issue
+    product: LG Washing Machine
+    channel: Phone
+    description: >-
+      My LG Washing Machine won't turn on at all. No lights, nothing. I checked the socket with
+      another device and it works.
+    expected: { category: technical_issue, priority: high }
+    difficulty: easy
+    why: Product can't be used at all (won't turn on).
+  - id: EVAL-T026
+    subject: Software bug
+    product: Microsoft Surface
+    channel: Email
+    description: >-
+      The Lumora app crashes every time I open it on my Microsoft Surface, right on the start screen. I
+      reinstalled it twice.
+    expected: { category: technical_issue, priority: high }
+    difficulty: easy
+    why: Crashes on start = can't be used.
+  - id: EVAL-T027
+    subject: Display issue
+    product: LG Smart TV
+    channel: Chat
+    description: >-
+      My LG Smart TV has sound but the picture is completely black. Even the menu doesn't show.
+    expected: { category: technical_issue, priority: high }
+    difficulty: easy
+    why: No picture = can't be used.
+  - id: EVAL-T028
+    subject: Battery life
+    product: Fitbit Versa Smartwatch
+    channel: Social media
+    description: >-
+      My Fitbit Versa used to last 5 days, now it only lasts one day. I already lowered the brightness.
+    expected: { category: technical_issue, priority: medium }
+    difficulty: easy
+    why: Works but badly (short battery life).
+  - id: EVAL-T029
+    subject: Network problem
+    product: Google Nest
+    channel: Email
+    description: >-
+      My Google Nest keeps dropping off the Wi-Fi a few times a day. Everything else in the house
+      stays connected.
+    expected: { category: technical_issue, priority: medium }
+    difficulty: easy
+    why: Intermittent connection = works but badly.
+  - id: EVAL-T030
+    subject: Product setup
+    product: Amazon Echo
+    channel: Chat
+    description: >-
+      I just got an Amazon Echo and the app gets stuck at "Connecting to device" during setup. What
+      should I do?
+    expected: { category: technical_issue, priority: medium }
+    difficulty: easy
+    why: Setup help = technical, medium.
+  - id: EVAL-T031
+    subject: Installation support
+    product: Nest Thermostat
+    channel: Phone
+    description: >-
+      I'm installing the Nest Thermostat myself and my heating system has no C-wire. How do I power
+      it?
+    expected: { category: technical_issue, priority: medium }
+    difficulty: easy
+    why: Installation help = technical, medium.
+  - id: EVAL-T032
+    subject: Hardware issue
+    product: Dyson Vacuum Cleaner
+    channel: Email
+    description: >-
+      My Dyson vacuum makes a loud rattling noise since last week. It still cleans, but the noise is
+      very annoying.
+    expected: { category: technical_issue, priority: medium }
+    difficulty: easy
+    why: Works but badly (noise).
+  - id: EVAL-T033
+    subject: Peripheral compatibility
+    product: Nintendo Switch Pro Controller
+    channel: Chat
+    description: >-
+      My Nintendo Switch Pro Controller disconnects every few minutes while I'm playing. I already
+      re-paired it.
+    expected: { category: technical_issue, priority: medium }
+    difficulty: easy
+    why: Intermittent connection = works but badly.
+  - id: EVAL-T034
+    subject: Display issue
+    product: Asus ROG
+    channel: Email
+    description: >-
+      There is one dead pixel near the corner of my Asus ROG laptop screen. It's small but I can see
+      it on white backgrounds.
+    expected: { category: technical_issue, priority: low, also_ok: { priority: [medium] } }
+    difficulty: hard
+    why: Cosmetic issue = low; some would say a fault is medium.
+
+  # ------------------------------------------------------------ product_inquiry (6)
+  - id: EVAL-T035
+    subject: Product compatibility
+    product: Philips Hue Lights
+    channel: Chat
+    description: >-
+      Do Philips Hue Lights work with Apple Home, or do I need a hub? I haven't bought them yet.
+    expected: { category: product_inquiry, priority: low }
+    difficulty: easy
+    why: Compatibility question before buying.
+  - id: EVAL-T036
+    subject: Product recommendation
+    product: GoPro Action Camera
+    channel: Email
+    description: >-
+      I'm going surfing in Portugal next month. Which action camera would you recommend? Budget is
+      around 400.
+    expected: { category: product_inquiry, priority: low }
+    difficulty: easy
+    why: Recommendation.
+  - id: EVAL-T037
+    subject: Product recommendation
+    product: Sony 4K HDR TV
+    channel: Social media
+    description: >-
+      What size TV should I get for a living room where the sofa is about 3 metres from the wall?
+    expected: { category: product_inquiry, priority: low }
+    difficulty: easy
+    why: Recommendation.
+  - id: EVAL-T038
+    subject: Product compatibility
+    product: Autodesk AutoCAD
+    channel: Email
+    description: >-
+      Will Autodesk AutoCAD run on a MacBook Pro with macOS 13? I want to check before I buy the
+      licence.
+    expected: { category: product_inquiry, priority: low }
+    difficulty: easy
+    why: Compatibility before buying.
+  - id: EVAL-T039
+    subject: Peripheral compatibility
+    product: Microsoft Xbox Controller
+    channel: Chat
+    description: >-
+      Can I use the Microsoft Xbox Controller with my Lenovo ThinkPad for PC games, over Bluetooth?
+    expected: { category: product_inquiry, priority: low }
+    difficulty: easy
+    why: Compatibility question, no fault reported.
+  - id: EVAL-T040
+    subject: Product recommendation
+    product: Garmin Forerunner
+    channel: Phone
+    description: >-
+      Does the Garmin Forerunner track swimming, or is it only for running? I'm choosing between it and
+      a Fitbit.
+    expected: { category: product_inquiry, priority: low }
+    difficulty: easy
+    why: Feature question before buying.
