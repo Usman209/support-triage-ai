@@ -105,3 +105,7 @@
 | **Optimistic concurrency**        | No locks while users think; conflicts are detected at write time (409).                                |
 | **Lazy expiry**                   | Expire overdue items when they are next read, instead of a background job.                             |
 | **409 Conflict**                  | HTTP status for "the resource changed; your action conflicts with its state".                          |
+| **Held-out set**                  | Test data never used for tuning, so the score is honest.                                               |
+| **Ground truth / label**          | The answer we accept as correct for a test case.                                                       |
+| **Rubric**                        | Written rules for choosing a label, so different people (or runs) label the same way.                  |
+| **Strict vs lenient score**       | Strict: only the best label counts. Lenient: acceptable alternatives (`also_ok`) count too.            |

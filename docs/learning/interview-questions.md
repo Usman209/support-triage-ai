@@ -172,4 +172,13 @@ Tip: a strong answer has **what**, **why**, and **a trade-off**.
 80. **Share types with the browser safely?** Browser-safe entry with schemas only; config/secrets
     stay server-side.
 
+81. **Why a held-out eval set?** Tuning on the test measures memory, not quality. Keep "tune" and
+    "measure" data apart.
+82. **The data has no labels. What do you do?** Write a rubric, label a small set against it, have a
+    human review it, and grow the set with real failures.
+83. **How big should an eval set be?** Big enough that one case doesn't swing the score; with 40,
+    one miss = 2.5 points, so report counts and repeat runs.
+84. **Besides happy paths, what do you test?** Refusals ("not found"), prompt injection, ambiguous
+    cases, and every topic.
+
 <!-- New questions are added here as each task is built (RAG, agent, evals, security, deployment, monitoring). -->

@@ -19,6 +19,8 @@ Status: `[ ]` not started, `[~]` in progress, `[x]` done.
   - [x] 4.4 Approvals API: lazy expiry, atomic claim, re-validation, execute + audit in one transaction
   - [x] 4.5 Approvals page at /approvals: triage box, tabs, approve / edit / reject
 - [ ] **7. Evals**: promptfoo datasets and assertions, CI eval step
+  - [x] 7.1 Labelled held-out datasets (`evals/datasets/`)
+  - [ ] 7.2 Chat eval runner · 7.3 Triage eval runner · 7.4 promptfoo + CI · 7.5 Report
 - [ ] **8. Security**: PII redaction, prompt-injection checks, auth (OIDC), rate limits, red-teaming
 - [ ] **9. Deployment**: Docker images, Terraform (AKS, ACR, Postgres), Helm chart, CD pipeline
 - [ ] **10. Monitoring**: Langfuse traces, OpenTelemetry, cost and quality dashboard, alerts
