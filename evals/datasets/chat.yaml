@@ -28,7 +28,16 @@ cases:
     expect:
       {
         article: refund-request.md,
-        facts: [['not returnable', 'cannot be returned', "can't be returned", 'not be returned']],
+        facts:
+          [
+            [
+              'not returnable',
+              'non-returnable',
+              'cannot be returned',
+              "can't be returned",
+              'not be returned',
+            ],
+          ],
       }
   - id: chat-004
     kind: answer

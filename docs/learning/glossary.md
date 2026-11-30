@@ -109,3 +109,7 @@
 | **Ground truth / label**          | The answer we accept as correct for a test case.                                                       |
 | **Rubric**                        | Written rules for choosing a label, so different people (or runs) label the same way.                  |
 | **Strict vs lenient score**       | Strict: only the best label counts. Lenient: acceptable alternatives (`also_ok`) count too.            |
+| **Eval runner**                   | A script that runs the system on every test case and scores the results.                               |
+| **Grader**                        | The code (or LLM) that decides pass/fail for one case.                                                 |
+| **False negative (grader)**       | A correct answer the grader marks as wrong, e.g. because of formatting.                                |
+| **Re-score offline**              | Score saved answers again with a fixed grader, without calling the LLM again.                          |
