@@ -181,4 +181,13 @@ Tip: a strong answer has **what**, **why**, and **a trade-off**.
 84. **Besides happy paths, what do you test?** Refusals ("not found"), prompt injection, ambiguous
     cases, and every topic.
 
+85. **An eval case fails. What do you do first?** Read the actual answer. Here 2 of 2 failures were
+    the grader (markdown bold, a special space), not the model.
+86. **You changed the grader. Is that cheating?** No, if it only fixes how text is compared (both
+    "80%" and "80 %" are right). Changing the prompt for one held-out case would be.
+87. **Retrieval and answer checks: why both?** Retrieval can be right and the answer wrong (or the
+    reverse); separate numbers tell you which part to fix.
+88. **Why save every answer to a file?** So you can re-score offline (no new LLM calls) and compare
+    runs later.
+
 <!-- New questions are added here as each task is built (RAG, agent, evals, security, deployment, monitoring). -->

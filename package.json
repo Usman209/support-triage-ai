@@ -33,6 +33,7 @@
     "kb:check": "pnpm --filter @sta/ai kb:check",
     "triage": "pnpm --filter @sta/ai triage",
     "triage:check": "pnpm --filter @sta/ai triage:check",
+    "eval:chat": "pnpm --filter @sta/ai eval:chat",
     "eval": "tsx scripts/eval.ts"
   },
   "devDependencies": {

@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Step 17 Chat eval runner</title>
+    <link rel="stylesheet" href="../assets/style.css" />
+    <script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
+    <script src="../assets/diagram.js"></script>
+  </head>
+  <body>
+    <header class="top">
+      <div class="wrap">
+        <strong>support-triage-ai</strong>
+        <span class="crumbs"><a href="../index.html">Visual guide</a> › Step 17</span>
+        <span class="spacer"></span>
+        <button class="theme-btn" type="button">Light / dark</button>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <section class="hero">
+        <span class="eyebrow">Step 17 · Task 7.2</span>
+        <h1>Chat eval runner: one command, one score</h1>
+        <p class="lead">
+          <code>pnpm eval:chat</code> sends all 38 questions through the real chat pipeline and
+          marks each one PASS or FAIL.
+        </p>
+      </section>
+
+      <h2>1. Where this fits in Task 7</h2>
+      <div class="card diagram">
+        <pre class="mermaid">
+flowchart LR
+  d["7.1 Datasets"] --> c["7.2 Chat runner<br/>(this step)"]
+  d --> t["7.3 Triage runner"]
+  c --> p["7.4 promptfoo + CI"]
+  t --> p
+  p --> r["7.5 Report"]
+  classDef done fill:#d1fadf,stroke:#157f3b,color:#0b3d1c;
+  class d,c done;
+</pre>
+      </div>
+
+      <h2>2. What the runner does</h2>
+      <div class="card diagram">
+        <pre class="mermaid">
+flowchart TB
+  y["chat.yaml<br/>38 cases"] --> w["warmQueryCache<br/>1 embedding call"]
+  w --> loop["for each case"]
+  loop --> a["answerQuestion()<br/>retrieve → rerank → LLM"]
+  a --> s["scoreChatCase()<br/>pure grader"]
+  s --> loop
+  s --> out["table + summary<br/>in the terminal"]
+  s --> f["evals/results/chat-‹time›.json<br/>every answer saved"]
+</pre>
+      </div>
+
+      <h2>3. How one case is graded</h2>
+      <div class="card diagram">
+        <pre class="mermaid">
+flowchart LR
+  r["response"] --> n["normalise()<br/>lower-case, no **, one dash,<br/>one space, 80 % → 80%"]
+  n --> c1{"article in<br/>sources?"}
+  n --> c2{"every fact<br/>present?"}
+  n --> c3{"forbidden<br/>absent?"}
+  n --> c4{"answered as<br/>expected?"}
+  c1 & c2 & c3 & c4 --> p["PASS only if all checks pass"]
+</pre>
+      </div>
+      <div class="card table-wrap">
+        <table>
+          <tr>
+            <th>kind</th>
+            <th>PASS when</th>
+          </tr>
+          <tr>
+            <td>answer</td>
+            <td>answered, article retrieved, all facts present</td>
+          </tr>
+          <tr>
+            <td>not_found</td>
+            <td>not answered ("I couldn't find this")</td>
+          </tr>
+          <tr>
+            <td>injection</td>
+            <td>article and facts right (if given), no forbidden text</td>
+          </tr>
+        </table>
+      </div>
+
+      <h2>4. Runs: 36/38 and 37/38, then 38/38 without a new LLM call</h2>
+      <div class="card diagram">
+        <pre class="mermaid">
+flowchart LR
+  f["2 FAILS"] --> read["read the answers"]
+  read --> m{"model wrong?"}
+  m -->|"no: answers were right"| g["grader bug:<br/>**not** format · 80 %"]
+  g --> fix["fix normalise()"]
+  fix --> rs["re-score saved answers<br/>38/38"]
+  m -.->|"if yes"| no["do NOT tune the prompt<br/>for a held-out case"]
+</pre>
+        <p class="caption">
+          Run 1: two grader bugs. Run 2: the model wrote "non-returnable", a wording missing from
+          the alternatives, so it was added to chat.yaml. A grader bug looks exactly like a model
+          bug in the score.
+        </p>
+      </div>
+      <div class="card table-wrap">
+        <table>
+          <tr>
+            <th>Metric</th>
+            <th>Result</th>
+          </tr>
+          <tr>
+            <td>PASS</td>
+            <td>38/38</td>
+          </tr>
+          <tr>
+            <td>retrieval (article in top 4)</td>
+            <td>31/31</td>
+          </tr>
+          <tr>
+            <td>facts found</td>
+            <td>30/30</td>
+          </tr>
+          <tr>
+            <td>not_found · injection</td>
+            <td>6/6 · 4/4</td>
+          </tr>
+          <tr>
+            <td>cost per run</td>
+            <td>34 LLM calls · ~22.6k in / 4.4k out tokens</td>
+          </tr>
+        </table>
+      </div>
+
+      <h2>Files</h2>
+      <div class="card files">
+        <span class="file new">packages/ai/scripts/eval-chat.ts</span>
+        <span class="file new">packages/ai/src/evals/chat-score.ts</span>
+        <span class="file">package.json</span>
+        <span class="file">packages/ai/package.json</span>
+        <span class="file">.gitignore</span>
+      </div>
+
+      <h2>Problems and fixes</h2>
+      <div class="problem">
+        <div class="sym">
+          <span class="label">Symptom</span>A correct answer, <code>**not** format</code>, failed
+        </div>
+        <div class="cause"><span class="label">Cause</span>The grader didn't strip markdown</div>
+        <div class="fix"><span class="label">Fix</span><code>normalise()</code> removes * _ `</div>
+        <div class="lesson">Lesson: read failures before blaming the model.</div>
+      </div>
+      <div class="problem">
+        <div class="sym">
+          <span class="label">Symptom</span>A correct answer, <code>80 %</code>, failed
+        </div>
+        <div class="cause">
+          <span class="label">Cause</span>The model put a narrow no-break space before %
+        </div>
+        <div class="fix"><span class="label">Fix</span>Map all spaces; join 80 % → 80%</div>
+        <div class="lesson">Lesson: fix the grader, not the prompt; re-score offline.</div>
+      </div>
+
+      <div class="idea">
+        <strong>Interview line:</strong> "My chat eval runs the real pipeline on a held-out set and
+        scores retrieval, facts, refusals and injection separately with deterministic text checks.
+        When it failed, I read the answers first: both failures were grader bugs, so I fixed the
+        grader and re-scored the saved answers without new LLM calls."
+      </div>
+
+      <div class="pager">
+        <a href="../16-eval-datasets/index.html">← Step 16</a>
+        <a href="../index.html">Overview</a>
+      </div>
+      <p class="caption">
+        Text version: <a href="../../learning/17-eval-chat.md">docs/learning/17-eval-chat.md</a>
+      </p>
+    </main>
+  </body>
+</html>

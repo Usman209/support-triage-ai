@@ -50,3 +50,6 @@ logs/
 .DS_Store
 Thumbs.db
 .idea/
+
+# Eval run outputs (answers, scores): regenerate with pnpm eval:chat
+evals/results/
