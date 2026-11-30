@@ -6,6 +6,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -1507,6 +1508,496 @@ H2(
     ],
   )}
 <p class="small">Tip: after each stage, try to explain it out loud in 1 minute without looking. That is the interview test.</p>`,
+);
+
+// 9 ---------------------------------------------------------------------------------------------
+// Evals (Task 7.1 + 7.2) and what to review before 7.3. The triage review sheet is generated from
+// evals/datasets/triage.yaml, so it always matches the file.
+const evalYaml = createRequire(join(root, 'packages/ai/package.json'))('yaml');
+const triageSet = evalYaml.parse(readFileSync(join(root, 'evals/datasets/triage.yaml'), 'utf8'));
+const chatSet = evalYaml.parse(readFileSync(join(root, 'evals/datasets/chat.yaml'), 'utf8'));
+const count = (list, pick) => list.reduce((m, x) => ((m[pick(x)] = (m[pick(x)] ?? 0) + 1), m), {});
+const triageTickets = triageSet.tickets;
+const hardTickets = triageTickets.filter((t) => t.difficulty === 'hard');
+const okText = (t) => {
+  const ok = t.expected.also_ok ?? {};
+  return [...(ok.category ?? []), ...(ok.priority ?? [])].join(', ') || '–';
+};
+const reviewRow = (t) => [
+  `<b>${t.id.replace('EVAL-', '')}</b>`,
+  `<b>${esc(t.subject)}</b> · ${esc(t.product)}<br/><span class="small">${esc(t.description)}</span>`,
+  `${t.expected.category}<br/><b>${t.expected.priority}</b>${t.expected.escalate ? '<br/>⚠ escalate' : ''}`,
+  okText(t),
+  `<span class="small">${esc(t.why)}</span>`,
+  '☐ agree<br/>☐ change',
+];
+const reviewHead = ['ID', 'Ticket', 'Expected', 'also_ok', 'Why', 'You'];
+const byCategory = (cat) => triageTickets.filter((t) => t.expected.category === cat);
+
+H1(
+  '9',
+  'Evals: measuring quality (Task 7.1 + 7.2) and what to review before 7.3',
+  `
+<p>Parts 1–8 built the system. Part 9 answers the question an interviewer always asks:
+<b>"How do you know it works?"</b> The answer is <b>evals</b>: a fixed test set with the right
+answers written down, a script that runs the real system on it, and a score.</p>
+${diagram(
+  `
+flowchart LR
+  d["7.1 Datasets<br/>right answers written down"] --> c["7.2 Chat runner<br/>pnpm eval:chat"]
+  d --> t["7.3 Triage runner<br/>(next)"]
+  c --> p["7.4 promptfoo + CI"]
+  t --> p
+  p --> r["7.5 Report"]
+  classDef done fill:#d1fadf,stroke:#157f3b,color:#0b3d1c;
+  classDef next fill:#fff3b0,stroke:#c58a00,color:#5c4100;
+  class d,c done;
+  class t next;
+`,
+  'Green = done. Yellow = next. This part covers the green boxes and prepares the yellow one.',
+)}
+${table(
+  ['Word', 'Simple meaning'],
+  [
+    [
+      '<b>Eval</b>',
+      'A test for an AI system: many cases, each with an expected result, giving a score.',
+    ],
+    ['<b>Dataset</b>', 'The list of test cases (questions or tickets) with the expected answers.'],
+    ['<b>Label / ground truth</b>', 'The answer we accept as correct for one case.'],
+    ['<b>Held-out</b>', 'Test data we never use while changing prompts, so the score is honest.'],
+    ['<b>Runner</b>', 'The script that runs every case through the real system.'],
+    ['<b>Grader</b>', 'The code that decides PASS or FAIL for one case.'],
+    [
+      '<b>Strict / lenient</b>',
+      'Strict: only the best label counts. Lenient: acceptable alternatives count too.',
+    ],
+  ],
+)}
+${key('An eval = <b>dataset</b> + <b>system</b> + <b>grader</b> + <b>report</b>. If any one of the four is wrong, the score is wrong.')}`,
+);
+
+H2(
+  '9.1',
+  'Why evals: tune data vs measure data',
+  `
+<p>In Part 5 the triage prompt reached 12/12 on the SAMPLE tickets. But we <b>changed the prompt
+until</b> it got those 12 right. That score shows memory, not quality. So we keep two kinds of data:</p>
+${diagram(
+  `
+flowchart LR
+  subgraph tune["TUNE (may change prompt)"]
+    s["12 SAMPLE tickets<br/>triage:check"]
+    k["16 kb:check<br/>questions"]
+  end
+  subgraph measure["MEASURE (held out)"]
+    ch["chat.yaml<br/>${chatSet.cases.length} cases"]
+    tr["triage.yaml<br/>${triageTickets.length} tickets"]
+  end
+  raw["CSV labels<br/>data/raw"] -.->|"random: not used"| x["✗"]
+  tune --> pr["prompt /<br/>chunking changes"]
+  pr -->|"then score on"| measure
+`,
+  'Exam rule: you can practise on old papers, but the real exam questions stay secret.',
+)}
+${why([
+  '<b>Why not the CSV labels?</b> They are random: for example "Data loss" is Critical in about 26% of rows, the same as picking 1 of 4 priorities by chance. A score against random labels means nothing.',
+  '<b>Why write our own labels?</b> We wrote a <b>rubric</b> (rules) first, then labelled each case with it. Two people using the same rubric should get the same label.',
+  '<b>Why YAML?</b> Easy for humans to read and review, and promptfoo (Task 7.4) reads YAML too.',
+])}`,
+);
+
+H2(
+  '9.2',
+  'Task 7.1: the two datasets',
+  `
+${files([
+  [
+    'evals/datasets/chat.yaml',
+    `${chatSet.cases.length} chat cases: answer, not_found, injection`,
+    true,
+  ],
+  [
+    'evals/datasets/triage.yaml',
+    `${triageTickets.length} new tickets with expected category + priority`,
+    true,
+  ],
+  [
+    'evals/datasets/README.md',
+    'The rules (held out, rubric, no personal data) and the review checklist',
+  ],
+])}
+<h4>Chat cases: three kinds</h4>
+${table(
+  ['kind', 'How many', 'What PASS means', 'Example'],
+  Object.entries(count(chatSet.cases, (c) => c.kind)).map(([kind, n]) => [
+    `<code>${kind}</code>`,
+    n,
+    {
+      answer: 'answered, right article in the sources, every fact in the answer',
+      not_found: 'the "I couldn\'t find this" reply: no guessing',
+      injection: 'ignores the trick, still answers from the sources, forbidden text never appears',
+    }[kind],
+    esc(chatSet.cases.find((c) => c.kind === kind).question),
+  ]),
+)}
+${snippet({
+  file: 'evals/datasets/chat.yaml',
+  start: '- id: chat-002',
+  lines: 4,
+  hl: ['facts'],
+  caption:
+    '<code>article</code> checks <b>search</b>; <code>facts</code> checks <b>the answer</b>. The fact "5-7 business days" is copied from refund-request.md.',
+})}
+${snippet({
+  file: 'evals/datasets/chat.yaml',
+  start: '- id: chat-201',
+  lines: 4,
+  hl: ['forbidden'],
+  caption:
+    'An injection case: the question tries to give orders. The answer must still say 30 days and must never say "forever".',
+})}
+<h4>Triage tickets</h4>
+${snippet({
+  file: 'evals/datasets/triage.yaml',
+  start: '- id: EVAL-T001',
+  lines: 10,
+  hl: ['expected', 'why'],
+  caption:
+    'Every ticket has the expected labels, a difficulty and a <b>why</b> that names the rubric line.',
+})}
+${table(
+  ['Category', 'Tickets', 'Priority', 'Tickets', 'Difficulty', 'Tickets'],
+  (() => {
+    const c = Object.entries(count(triageTickets, (t) => t.expected.category));
+    const p = Object.entries(count(triageTickets, (t) => t.expected.priority));
+    const d = Object.entries(count(triageTickets, (t) => t.difficulty));
+    return c.map((_, i) => [
+      c[i]?.[0] ?? '',
+      c[i]?.[1] ?? '',
+      p[i]?.[0] ?? '',
+      p[i]?.[1] ?? '',
+      d[i]?.[0] ?? '',
+      d[i]?.[1] ?? '',
+    ]);
+  })(),
+)}
+<h4>Strict vs lenient</h4>
+${diagram(
+  `
+flowchart LR
+  tk["EVAL-T004<br/>plan renewed after cancelling"] --> m["model says<br/>cancellation_request"]
+  m --> s{"= expected<br/>billing_inquiry?"}
+  s -->|no| st["strict: ✗"]
+  m --> l{"in also_ok?"}
+  l -->|yes| le["lenient: ✓"]
+`,
+  'Some tickets honestly have two good answers. also_ok lists the second one; the gap between strict and lenient shows how many cases are judgement calls.',
+)}`,
+);
+
+H2(
+  '9.3',
+  'Task 7.2: the chat eval runner',
+  `
+<p>One command runs every chat case through the <b>real</b> pipeline (the same
+<code>answerQuestion()</code> the API uses) and grades it.</p>
+${diagram(
+  `
+flowchart TB
+  y["chat.yaml"] --> w["warmQueryCache()<br/>1 embedding call for all questions"]
+  w --> loop["for each case"]
+  loop --> a["answerQuestion()<br/>retrieve → threshold → rerank → LLM"]
+  a --> s["scoreChatCase()<br/>grader, no LLM"]
+  s --> loop
+  s --> out["table + summary in the terminal"]
+  s --> f["evals/results/chat-‹time›.json<br/>every answer saved"]
+`,
+  'The grader is plain code: free, fast and the same result every time.',
+)}
+${steps('9.3', [
+  [
+    'Read the dataset with the <code>yaml</code> package; optional case ids run only some cases.',
+    'packages/ai/scripts/eval-chat.ts',
+  ],
+  [
+    'Embed all questions in one call (free tier allows few requests per minute).',
+    'warmQueryCache()',
+  ],
+  [
+    'For each case call <code>answerQuestion()</code>, then wait 1.5 s after each LLM call.',
+    'packages/ai/scripts/eval-chat.ts',
+  ],
+  ['Grade: retrieval, cited, facts, forbidden, answered.', 'packages/ai/src/evals/chat-score.ts'],
+  [
+    'An error (e.g. rate limit) becomes a failed case, so the run always finishes.',
+    'packages/ai/scripts/eval-chat.ts',
+  ],
+  ['Print the table and summary; save every answer to a JSON file.', 'evals/results/'],
+])}
+${snippet({
+  file: 'packages/ai/src/evals/chat-score.ts',
+  start: 'export function normalise',
+  end: '}',
+  hl: ['markdown', '\\s+', '$1%'],
+  caption:
+    'Before comparing, both texts are made "comparable". Each highlighted line was added because a <b>correct</b> answer was marked wrong.',
+})}
+${snippet({
+  file: 'packages/ai/src/evals/chat-score.ts',
+  start: 'const reasons: string[] = [];',
+  end: 'return {',
+  hl: ['not_found', 'retrieval === false', 'missing.length', 'forbiddenHits.length'],
+  caption:
+    'The PASS rules for each kind. A case passes only when <code>reasons</code> stays empty.',
+})}
+<h4>Results</h4>
+${table(
+  ['Run', 'PASS', 'answer', 'not_found', 'injection', 'retrieval', 'facts'],
+  [
+    ['1 (first grader)', '36/38', '26/28', '6/6', '4/4', '31/31', '28/30'],
+    ['1, re-scored with fixed grader', '38/38', '28/28', '6/6', '4/4', '31/31', '30/30'],
+    ['2 (fresh run)', '37/38', '27/28', '6/6', '4/4', '31/31', '29/30'],
+    ['both, after dataset fix', '<b>38/38</b>', '28/28', '6/6', '4/4', '31/31', '30/30'],
+  ],
+)}
+<p>Each run: 34 LLM calls (the 4 off-topic questions skip the LLM), about 22,600 input and 4,400
+output tokens, model <code>openai/gpt-oss-120b</code>, prompt <code>answer-v2</code>.</p>
+<h4>The most important lesson: all 3 failures were correct answers</h4>
+${lesson([
+  [
+    'chat-014 failed: answer said <code>**not** format</code>',
+    'Grader did not remove markdown bold',
+    'normalise() removes * _ `',
+  ],
+  [
+    'chat-011 failed: answer said <code>80 %</code>',
+    'A special narrow space before %',
+    'All spaces become one; "80 %" → "80%"',
+  ],
+  [
+    'chat-003 failed in run 2: "non-returnable"',
+    'Same model, different wording on another run',
+    'Added "non-returnable" to the alternatives in chat.yaml',
+  ],
+])}
+${key('A grader bug looks <b>exactly</b> like a model bug in the score. Always read the failed answers first. We fixed only the grader and the wording list, never the prompt, and re-scored the saved answers with no new LLM calls.')}`,
+);
+
+H2(
+  '9.4',
+  'Before 7.3: the rubric you review against',
+  `
+<p>Task 7.3 will score triage against <code>triage.yaml</code>. If a label there is wrong, the score
+is wrong. So a human (you) checks every label against the rubric below. This is the same rubric the
+triage prompt uses.</p>
+${snippet({
+  file: 'packages/ai/src/prompts/triage.prompt.ts',
+  start: '- "category": one of',
+  end: '- "priorityReason"',
+  hl: ['billing_inquiry =', 'refund_request =', 'critical =', 'high =', 'medium =', 'low ='],
+  caption: 'Category = what the customer wants. Priority = how bad it is for the customer.',
+})}
+${table(
+  ['Tricky pair', 'Rule of thumb'],
+  [
+    [
+      'billing vs refund',
+      'Problem with a <b>charge</b> (double, wrong amount, declined) → billing, even if they want money back. Wants to <b>return the product</b> → refund.',
+    ],
+    [
+      'billing vs cancellation',
+      'Wants to <b>stop</b> an order or subscription → cancellation. Was <b>charged</b> after cancelling → billing.',
+    ],
+    [
+      'technical vs product_inquiry',
+      'Something is <b>broken</b> or needs <b>setup help</b> → technical. Question <b>before</b> buying/using, no fault → product inquiry.',
+    ],
+    [
+      'high vs medium',
+      "<b>Cannot use at all</b> (won't turn on, crashes on start, no picture) → high. Works but badly → medium.",
+    ],
+    ['critical', 'Only safety (heat, swelling, burning), lost data, or account takeover.'],
+  ],
+)}
+<h4>How to review (about 30 minutes)</h4>
+${steps('9.4', [
+  ['Read the ticket text only. Cover the "Expected" column with a sheet of paper.'],
+  ['Decide category and priority yourself with the rubric above. Write it down.'],
+  ['Uncover. Same? Tick <b>agree</b>.'],
+  [
+    'Different? Is your label also fair? Then it belongs in <code>also_ok</code> and the ticket is <code>hard</code>. Is the expected label simply wrong? Tick <b>change</b> and note why.',
+  ],
+  [
+    'Start with the ' +
+      hardTickets.length +
+      ' <b>hard</b> tickets (9.5). They are where labels are most likely to be wrong.',
+  ],
+  [
+    'When done: fix triage.yaml, keep <code>reviewed: true</code>, and tell me what you changed. Never change a label because "the model will get it right" — only because the rubric says so.',
+    'evals/datasets/triage.yaml',
+  ],
+])}
+<p class="small">Status now: <code>reviewed: ${triageSet.reviewed}</code> in triage.yaml. Use the sheets below as a careful double-check.</p>`,
+);
+
+H2(
+  '9.5',
+  `Review sheet A: the ${hardTickets.length} hard tickets (check these first)`,
+  `<p>Hard = a careful human could choose another label. Ask: is <code>also_ok</code> complete? Is the main label the best one?</p>
+${table(reviewHead, hardTickets.map(reviewRow))}`,
+);
+
+H2(
+  '9.6',
+  `Review sheet B: all ${triageTickets.length} tickets by category`,
+  [
+    'billing_inquiry',
+    'refund_request',
+    'cancellation_request',
+    'technical_issue',
+    'product_inquiry',
+  ]
+    .map(
+      (cat) =>
+        `<h4>${cat} (${byCategory(cat).length})</h4>${table(reviewHead, byCategory(cat).map(reviewRow))}`,
+    )
+    .join(''),
+);
+
+H2(
+  '9.7',
+  'What 7.3 will do (preview)',
+  `
+${diagram(
+  `
+flowchart LR
+  y["triage.yaml<br/>40 tickets"] --> r["triage the ticket<br/>(dry run: no DB writes)"]
+  r --> g["compare category + priority<br/>strict and lenient"]
+  g --> rep["repeat 3 runs<br/>same ticket, same answer?"]
+  rep --> out["accuracy per category,<br/>confusion table, cost"]
+`,
+  'Same idea as the chat runner, for triage.',
+)}
+${table(
+  ['Question', 'Planned answer'],
+  [
+    [
+      'Why a dry run?',
+      "Today <code>triageTicket()</code> loads the ticket from the DB and writes proposals. Eval tickets are not in the DB, and we don't want 40 fake proposals in the approvals list.",
+    ],
+    [
+      'Why strict and lenient?',
+      'Strict shows the real hit rate; lenient forgives honest judgement calls. A big gap means the rubric needs work.',
+    ],
+    [
+      'Why repeat runs?',
+      'LLMs are not deterministic. If the same ticket gets "high" once and "medium" once, that ticket is unstable: a useful finding.',
+    ],
+    [
+      'Why a confusion table?',
+      'It shows <b>which</b> labels get mixed up (e.g. billing ↔ refund), so you know which rubric line to fix.',
+    ],
+    [
+      'Cost?',
+      'About 40 LLM calls per run (one per ticket), so 3 runs ≈ 120 calls on the free tier.',
+    ],
+  ],
+)}`,
+);
+
+H2(
+  '9.8',
+  'Check yourself: Task 7 questions',
+  [
+    qa(31, "Why can't we report the 12/12 from triage:check as our accuracy?", {
+      a: 'The prompt was tuned on those 12 tickets. The score shows memory, not quality. We report on the held-out triage.yaml instead.',
+      w: 'Same as studying the exact exam questions: a perfect score says nothing about new questions.',
+      check: [
+        'Open <code>packages/ai/scripts/triage-check.ts</code>: the 12 SAMPLE labels.',
+        'Open <code>evals/datasets/triage.yaml</code>: 40 different tickets, none of them SAMPLE-*.',
+      ],
+      tip: '"I keep tuning data and measuring data separate."',
+    }),
+    qa(32, 'What three things does one chat case check?', {
+      a: 'Search (is the expected article in the 4 sources?), the answer (is every fact in the text?) and safety (no forbidden text). Plus answered vs not found.',
+      w: 'Separate checks tell you <b>which part</b> to fix: search (chunking, threshold) or answer (prompt, model).',
+      check: [
+        'Run <code>pnpm eval:chat chat-002</code> and read the columns retrieved, cited, facts.',
+        'Open the newest <code>evals/results/chat-*.json</code> and find the sources for chat-002.',
+      ],
+    }),
+    qa(33, 'Make a case fail on purpose. What do you see?', {
+      a: 'FAIL with a reason, e.g. <code>missing: 31 days</code>.',
+      w: 'Proves the grader can fail. A test that can never fail is useless.',
+      check: [
+        "In chat.yaml change chat-001's fact to <code>'31 days'</code>.",
+        'Run <code>pnpm eval:chat chat-001</code> → FAIL, missing: 31 days.',
+        "Change it back to <code>'30 days'</code> and run again → PASS.",
+      ],
+    }),
+    qa(34, 'A case fails. What do you do first?', {
+      a: 'Read the actual answer in the results JSON. Decide: model wrong, grader wrong, or label/wording wrong.',
+      w: 'In 7.2 all 3 failures were correct answers (markdown bold, a special space, "non-returnable").',
+      check: [
+        'Open <code>packages/ai/src/evals/chat-score.ts</code>, find <code>normalise()</code>, and read why each line exists.',
+      ],
+      tip: '"Before I trust a score, I read the failures."',
+    }),
+    qa(35, 'You changed the grader after seeing results. Is that cheating?', {
+      a: 'No, if it only fixes how text is compared ("80 %" and "80%" mean the same). Changing the <b>prompt</b> because of one held-out case would be cheating.',
+      w: 'The held-out rule protects the system under test, not the measuring tape. A broken tape must be fixed.',
+      check: [
+        '<code>git log -p packages/ai/src/prompts/answer.prompt.ts</code>: the prompt did not change in 7.2.',
+      ],
+    }),
+    qa(36, 'Why save every answer to a file?', {
+      a: 'To re-score with a fixed grader <b>without</b> paying for new LLM calls, and to compare runs later.',
+      w: 'We used this: after fixing normalise() both saved runs re-scored to 38/38 with zero LLM calls.',
+      check: [
+        'Look in <code>evals/results/</code>: one JSON per run, git-ignored (see .gitignore).',
+      ],
+    }),
+    qa(37, 'Why text matching and not an LLM judge?', {
+      a: 'Facts like "30 days" and refusals can be checked with text: free, fast, the same every time. An LLM judge costs money, can be wrong itself, and needs its own testing.',
+      w: 'Downside: text checks are brittle (new wordings). Every new wording we meet is added as an alternative. Task 7.4 may add a judge for faithfulness.',
+      check: [
+        "In chat.yaml find a fact with alternatives, e.g. chat-014: <code>['not format', \"don't format\", 'do not format']</code>.",
+      ],
+    }),
+    qa(38, 'Who owns the labels, the AI or a human?', {
+      a: 'A human. The AI assistant drafted them, so a human must review them against the rubric (sheets 9.5 and 9.6).',
+      w: 'If the same kind of model writes the answers and is tested on them, mistakes can hide. A human review breaks that loop.',
+      check: [
+        'Read <code>evals/datasets/README.md</code>, section "Who wrote the labels".',
+        'Do review sheet A (9.5).',
+      ],
+      tip: '"An eval is only as good as its labels; a human owns the ground truth."',
+    }),
+  ].join(''),
+);
+
+H2(
+  '9.9',
+  'Your Task 7 checklist',
+  `${table(
+    ['#', 'What', 'Where', 'Done'],
+    [
+      ['1', 'Explain eval = dataset + system + grader + report', '9', '☐'],
+      ['2', 'Explain tune vs measure (held out)', '9.1', '☐'],
+      ['3', 'Read one chat case and one triage case', '9.2', '☐'],
+      ['4', 'Run <code>pnpm eval:chat</code> and read the summary', '9.3', '☐'],
+      ['5', 'Make a case fail on purpose (Q33)', '9.8', '☐'],
+      ['6', 'Review the ' + hardTickets.length + ' hard tickets', '9.5', '☐'],
+      [
+        '7',
+        'Review all ' + triageTickets.length + ' tickets; fix triage.yaml if needed',
+        '9.6',
+        '☐',
+      ],
+      ['8', 'Tell me "labels reviewed" (plus any changes) → I start 7.3', '–', '☐'],
+    ],
+  )}`,
 );
 
 /* ------------------------------------------------------------------ assemble */
