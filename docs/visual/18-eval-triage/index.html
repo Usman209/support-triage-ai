@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Step 18 Triage eval runner</title>
+    <link rel="stylesheet" href="../assets/style.css" />
+    <script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
+    <script src="../assets/diagram.js"></script>
+  </head>
+  <body>
+    <header class="top">
+      <div class="wrap">
+        <strong>support-triage-ai</strong>
+        <span class="crumbs"><a href="../index.html">Visual guide</a> › Step 18</span>
+        <span class="spacer"></span>
+        <button class="theme-btn" type="button">Light / dark</button>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <section class="hero">
+        <span class="eyebrow">Step 18 · Task 7.3</span>
+        <h1>Triage eval runner: how often does the agent pick the right labels?</h1>
+        <p class="lead">
+          <code>pnpm eval:triage</code> runs the real triage logic on 40 held-out tickets, without
+          writing anything to the database, and scores category and priority.
+        </p>
+      </section>
+
+      <h2>1. Where this fits in Task 7</h2>
+      <div class="card diagram">
+        <pre class="mermaid">
+flowchart LR
+  d["7.1 Datasets"] --> c["7.2 Chat runner"]
+  d --> t["7.3 Triage runner<br/>(this step)"]
+  c --> p["7.4 promptfoo + CI"]
+  t --> p
+  p --> r["7.5 Report"]
+  classDef done fill:#d1fadf,stroke:#157f3b,color:#0b3d1c;
+  class d,c,t done;
+</pre>
+      </div>
+
+      <h2>2. Split "decide" from "act"</h2>
+      <div class="card diagram">
+        <pre class="mermaid">
+flowchart TB
+  subgraph real["triageTicket(ref): the real agent"]
+    l["1. load ticket (DB)"] --> run["2. agent_runs row (DB)"]
+    run --> s
+    s --> w["6-7. proposals + audit (DB)"]
+  end
+  s["3-5. suggestTriage(ticket)<br/>retrieve → LLM → JSON + Zod → guards<br/>no DB writes"]
+  e["eval-triage.ts"] -->|"calls only this"| s
+  classDef pure fill:#fff3b0,stroke:#c58a00,color:#5c4100;
+  class s pure;
+</pre>
+        <p class="caption">Same code path as production, but no runs or proposals are created.</p>
+      </div>
+
+      <h2>3. Strict vs lenient, easy vs hard</h2>
+      <div class="card diagram">
+        <pre class="mermaid">
+flowchart LR
+  m["model: billing / high"] --> s{"= best label<br/>billing / medium?"}
+  s -->|yes| ok["✓ strict"]
+  s -->|no| l{"in also_ok?<br/>(high)"}
+  l -->|yes| len["~ lenient only"]
+  l -->|no| x["✗ wrong"]
+</pre>
+        <p class="caption">
+          EVAL-T005 in run 1: a declined card. The model said high; also_ok allows it.
+        </p>
+      </div>
+
+      <h2>4. Run 1 results</h2>
+      <div class="card table-wrap">
+        <table>
+          <tr>
+            <th>Score</th>
+            <th>Strict</th>
+            <th>Lenient</th>
+          </tr>
+          <tr>
+            <td>category</td>
+            <td>39/40 (98%)</td>
+            <td>39/40 (98%)</td>
+          </tr>
+          <tr>
+            <td>priority</td>
+            <td>36/40 (90%)</td>
+            <td>38/40 (95%)</td>
+          </tr>
+          <tr>
+            <td>both</td>
+            <td>36/40 (90%)</td>
+            <td>38/40 (95%)</td>
+          </tr>
+          <tr>
+            <td>easy · hard</td>
+            <td>27/28 · 9/12</td>
+            <td>– · 11/12</td>
+          </tr>
+          <tr>
+            <td>escalation (T022, T024)</td>
+            <td colspan="2">2/2</td>
+          </tr>
+        </table>
+      </div>
+      <div class="card diagram">
+        <pre class="mermaid">
+flowchart LR
+  subgraph pri["Priority mistakes in run 1"]
+    a["T006 low → high<br/>price drop read as wrong charge"]
+    b["T034 low → medium<br/>(also_ok)"]
+    c["T005 medium → high<br/>(also_ok)"]
+  end
+  pri --> f["Always HIGHER than the label:<br/>a safe direction, but watch it"]
+</pre>
+        <p class="caption">
+          Category was right on every ticket that got an answer. 1 ticket (T009) timed out → retry
+          added.
+        </p>
+      </div>
+
+      <h2>5. Stability over 3 runs</h2>
+      <div class="card">
+        <p>
+          Not measured yet. 3 runs ≈ 200k tokens = Groq's whole free daily limit, so the run stopped
+          at 115/120 (429 tokens per day). The runner now saves partial results, and
+          <code>--rescore a.json b.json</code> merges runs from different days.
+        </p>
+      </div>
+
+      <h2>Files</h2>
+      <div class="card files">
+        <span class="file">packages/ai/src/agents/triage.agent.ts</span>
+        <span class="file new">packages/ai/src/evals/triage-score.ts</span>
+        <span class="file new">packages/ai/scripts/eval-triage.ts</span>
+        <span class="file">package.json</span>
+        <span class="file">packages/ai/package.json</span>
+      </div>
+
+      <h2>Problems and fixes</h2>
+      <div class="problem">
+        <div class="sym"><span class="label">Symptom</span>The eval would create proposals</div>
+        <div class="cause">
+          <span class="label">Cause</span>triageTicket() always writes to the DB
+        </div>
+        <div class="fix"><span class="label">Fix</span>Extract suggestTriage() (no writes)</div>
+        <div class="lesson">Lesson: separate deciding from acting, then test the decision.</div>
+      </div>
+      <div class="problem">
+        <div class="sym"><span class="label">Symptom</span>The first ticket id was ignored</div>
+        <div class="cause">
+          <span class="label">Cause</span>indexOf = -1, and -1 + 1 = 0 was skipped
+        </div>
+        <div class="fix"><span class="label">Fix</span>Only skip flag positions that exist</div>
+        <div class="lesson">Lesson: a small trial run catches runner bugs cheaply.</div>
+      </div>
+      <div class="problem">
+        <div class="sym"><span class="label">Symptom</span>T009: "Request timed out"</div>
+        <div class="cause"><span class="label">Cause</span>Network / API blip</div>
+        <div class="fix">
+          <span class="label">Fix</span>Retry once; stop after 5 failures in a row
+        </div>
+        <div class="lesson">Lesson: an outage is not a wrong answer.</div>
+      </div>
+      <div class="problem">
+        <div class="sym">
+          <span class="label">Symptom</span>3-run test: 429 tokens per day; 110 answers lost
+        </div>
+        <div class="cause">
+          <span class="label">Cause</span>Free quota used up; the stop threw before saving
+        </div>
+        <div class="fix">
+          <span class="label">Fix</span>Save partial results; merge runs across days
+        </div>
+        <div class="lesson">Lesson: know your quota, and always save partial work.</div>
+      </div>
+
+      <div class="idea">
+        <strong>Interview line:</strong> "I split the agent's decision from its side effects so I
+        could eval the exact production logic without writing to the database. On 40 held-out
+        tickets it scores 90% strict and 95% lenient on category plus priority; its mistakes are all
+        over-prioritising, and I measure stability by repeating runs, merged across days to fit the
+        free quota."
+      </div>
+
+      <div class="pager">
+        <a href="../17-eval-chat/index.html">← Step 17</a>
+        <a href="../index.html">Overview</a>
+      </div>
+      <p class="caption">
+        Text version: <a href="../../learning/18-eval-triage.md">docs/learning/18-eval-triage.md</a>
+      </p>
+    </main>
+  </body>
+</html>

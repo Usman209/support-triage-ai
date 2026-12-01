@@ -113,3 +113,6 @@
 | **Grader**                        | The code (or LLM) that decides pass/fail for one case.                                                 |
 | **False negative (grader)**       | A correct answer the grader marks as wrong, e.g. because of formatting.                                |
 | **Re-score offline**              | Score saved answers again with a fixed grader, without calling the LLM again.                          |
+| **Confusion table**               | Rows = expected label, columns = model's label. The diagonal is correct; the rest shows mix-ups.       |
+| **Stability**                     | Does the same input get the same answer across repeated runs?                                          |
+| **Dry run**                       | Run the logic without side effects (here: no database writes).                                         |

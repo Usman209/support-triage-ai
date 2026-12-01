@@ -190,4 +190,15 @@ Tip: a strong answer has **what**, **why**, and **a trade-off**.
 88. **Why save every answer to a file?** So you can re-score offline (no new LLM calls) and compare
     runs later.
 
+89. **How do you eval an agent that writes to a database?** Split the "decide" part from the "act"
+    part. The eval calls the decide part (`suggestTriage`) with the same logic and no writes.
+90. **Strict 90%, lenient 95%: which do you report?** Both. The gap is the number of judgement
+    calls; a big gap means the rubric needs clearer rules.
+91. **What is a confusion table for?** It shows which labels get mixed up (e.g. low read as high),
+    so you know which rubric line to fix, not just that something is wrong.
+92. **Why run the same tickets 3 times?** LLMs are not deterministic. A ticket that flips between
+    answers is unstable; that is exactly where a human reviewer is needed.
+93. **The model misses a held-out ticket. Do you fix the prompt?** Not for that ticket. Record it,
+    look for the pattern, add similar cases to the tune set, then fix the rubric and re-measure.
+
 <!-- New questions are added here as each task is built (RAG, agent, evals, security, deployment, monitoring). -->
