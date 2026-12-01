@@ -159,21 +159,27 @@ New problems are added at the bottom of each step's section as we build.
 
 ## Step 15: Approvals
 
-| #   | Symptom                                   | Cause                               | Fix                                                       | Lesson                                           |
-| --- | ----------------------------------------- | ----------------------------------- | --------------------------------------------------------- | ------------------------------------------------ |
-| 80  | Triage PR not in main                     | Not merged yet                      | Built on feat/triage-agent + merged main                  | Check origin/main before branching               |
-| 81  | Browser needs @sta/shared constants       | Package also has config.ts (.env)   | @sta/shared/client entry                                  | Separate server-only and browser-safe modules    |
-| 82  | Two approvals at once                     | Read-then-write race                | Atomic conditional UPDATE                                 | Let the database decide races                    |
-| 83  | Invalid edit would consume approval       | Claim before validation             | Validation error rolls back the transaction               | Order operations so failures leave a clean state |
-| 84  | No ticketing system to execute into       | Integration later                   | Results on ticket columns/metadata; one executor function | Keep side effects behind one swappable function  |
-| 85  | Same ticket, different priority on re-run | LLM non-determinism                 | Human approval; repeated eval runs                        | Measure variance                                 |
-| 86  | No trustworthy labels for evals           | CSV labels are random               | New held-out set labelled from the written rubric         | An eval is only as good as its labels            |
-| 87  | AI drafted the labels it is tested on     | No human labeller yet               | `reviewed: false` + human review checklist                | A human owns the ground truth                    |
-| 88  | Tickets with two defensible labels        | Rubric can't cover every case       | `also_ok` + strict and lenient scores                     | Show ambiguity instead of hiding it              |
-| 89  | Correct answer `**not** format` failed    | Checker didn't strip markdown       | `normalise()` removes `*`, `_`, backticks                 | Read failures before blaming the model           |
-| 90  | Correct answer `80 %` failed              | Model used a narrow no-break space  | `normalise()` maps all spaces, joins `80 %` to `80%`      | Fix the grader, not the prompt; re-score offline |
-| 91  | One rate-limit error would stop the run   | Exception inside the loop           | Catch per case; record it as a failed case                | An eval run should always finish and report      |
-| 92  | Run 2: correct `non-returnable` failed    | Model words it differently each run | Add the alternative in `chat.yaml`, re-score              | Text checks are brittle; repeat runs find gaps   |
+| #   | Symptom                                    | Cause                                           | Fix                                                           | Lesson                                           |
+| --- | ------------------------------------------ | ----------------------------------------------- | ------------------------------------------------------------- | ------------------------------------------------ |
+| 80  | Triage PR not in main                      | Not merged yet                                  | Built on feat/triage-agent + merged main                      | Check origin/main before branching               |
+| 81  | Browser needs @sta/shared constants        | Package also has config.ts (.env)               | @sta/shared/client entry                                      | Separate server-only and browser-safe modules    |
+| 82  | Two approvals at once                      | Read-then-write race                            | Atomic conditional UPDATE                                     | Let the database decide races                    |
+| 83  | Invalid edit would consume approval        | Claim before validation                         | Validation error rolls back the transaction                   | Order operations so failures leave a clean state |
+| 84  | No ticketing system to execute into        | Integration later                               | Results on ticket columns/metadata; one executor function     | Keep side effects behind one swappable function  |
+| 85  | Same ticket, different priority on re-run  | LLM non-determinism                             | Human approval; repeated eval runs                            | Measure variance                                 |
+| 86  | No trustworthy labels for evals            | CSV labels are random                           | New held-out set labelled from the written rubric             | An eval is only as good as its labels            |
+| 87  | AI drafted the labels it is tested on      | No human labeller yet                           | `reviewed: false` + human review checklist                    | A human owns the ground truth                    |
+| 88  | Tickets with two defensible labels         | Rubric can't cover every case                   | `also_ok` + strict and lenient scores                         | Show ambiguity instead of hiding it              |
+| 89  | Correct answer `**not** format` failed     | Checker didn't strip markdown                   | `normalise()` removes `*`, `_`, backticks                     | Read failures before blaming the model           |
+| 90  | Correct answer `80 %` failed               | Model used a narrow no-break space              | `normalise()` maps all spaces, joins `80 %` to `80%`          | Fix the grader, not the prompt; re-score offline |
+| 91  | One rate-limit error would stop the run    | Exception inside the loop                       | Catch per case; record it as a failed case                    | An eval run should always finish and report      |
+| 92  | Run 2: correct `non-returnable` failed     | Model words it differently each run             | Add the alternative in `chat.yaml`, re-score                  | Text checks are brittle; repeat runs find gaps   |
+| 93  | Triage eval would write runs and proposals | `triageTicket()` always writes to the DB        | Extract `suggestTriage()` (decide, no writes)                 | Separate deciding from acting                    |
+| 94  | First ticket id ignored without `--runs`   | `indexOf` -1 + 1 = 0 skipped                    | Skip only flag positions that exist                           | Trial-run the runner on 2-3 cases first          |
+| 95  | T009 "Request timed out" counted as wrong  | Network / API blip                              | Retry once; stop after 5 failures in a row                    | An outage is not a wrong answer                  |
+| 96  | T006 price drop scored high, label low     | Model reads it as "charged wrongly"             | Recorded; no prompt change (held out)                         | Fix via tune set + rubric, then re-measure       |
+| 97  | 3-run triage eval hit 429 tokens-per-day   | 120 calls ≈ 200k tokens = Groq free daily limit | Plan quota; `--rescore a.json b.json` merges runs across days | Know your quota before a big eval                |
+| 98  | Early stop lost 110 good answers           | Stop was a thrown error, before saving          | Break the loop; score and save partial results                | Always save partial work                         |
 
 ## Debugging habits we used
 

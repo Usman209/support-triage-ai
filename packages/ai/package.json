@@ -13,7 +13,8 @@
     "kb:check": "tsx scripts/kb-check.ts",
     "triage": "tsx scripts/triage.ts",
     "triage:check": "tsx scripts/triage-check.ts",
-    "eval:chat": "tsx scripts/eval-chat.ts"
+    "eval:chat": "tsx scripts/eval-chat.ts",
+    "eval:triage": "tsx scripts/eval-triage.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.9.0",

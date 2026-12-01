@@ -36,6 +36,7 @@ import {
   TRIAGE_SYSTEM_PROMPT,
   buildRepairMessage,
   buildTriageUserMessage,
+  type TriageTicketInput,
 } from '../prompts/triage.prompt';
 import { citedIds, normaliseCitations } from '../rag/citations';
 import { rerank } from '../rag/reranker';
@@ -127,6 +128,27 @@ function applyGuards(s: TriageSuggestion, sourceCount: number): TriageSuggestion
   return out;
 }
 
+/**
+ * Steps 3-5 without any database writes: retrieve sources, ask the LLM, apply the guards.
+ * triageTicket() uses it for real runs; the triage eval (task 7.3) uses it directly, so the eval
+ * tests exactly the same logic but creates no runs or proposals.
+ */
+export async function suggestTriage(ticket: TriageTicketInput) {
+  const retrieval = await retrieve(triageQuery(ticket));
+  const relevant = retrieval.chunks.filter((c) => c.distance <= config.rag.maxDistance);
+  const sources = rerank(relevant).map((c, i) => ({
+    id: i + 1,
+    title: c.title,
+    section: c.section,
+    source: c.source,
+    content: c.content,
+    distance: Number(c.distance.toFixed(3)),
+  }));
+  const gen = await suggest(buildTriageUserMessage(ticket, sources));
+  const suggestion = applyGuards(gen.suggestion, sources.length);
+  return { suggestion, sources, gen, retrieval };
+}
+
 export function triageTicket(ref: string): Promise<TriageRunResult> {
   return propagateAttributes({ traceName: 'triage', tags: ['triage', TRIAGE_PROMPT_VERSION] }, () =>
     startActiveObservation(
@@ -150,23 +172,8 @@ export function triageTicket(ref: string): Promise<TriageRunResult> {
         if (!run) throw new Error('could not create agent run');
 
         try {
-          // 3. Find help-centre sources for this ticket.
-          const retrieval = await retrieve(triageQuery(ticket));
-          const relevant = retrieval.chunks.filter((c) => c.distance <= config.rag.maxDistance);
-          const sources = rerank(relevant).map((c, i) => ({
-            id: i + 1,
-            title: c.title,
-            section: c.section,
-            source: c.source,
-            content: c.content,
-            distance: Number(c.distance.toFixed(3)),
-          }));
-
-          // 4. Structured suggestion from the LLM (validated, one repair attempt).
-          const gen = await suggest(buildTriageUserMessage(ticket, sources));
-
-          // 5. Guards.
-          const suggestion = applyGuards(gen.suggestion, sources.length);
+          // 3-5. Sources -> LLM suggestion (validated, one repair attempt) -> guards.
+          const { suggestion, sources, gen, retrieval } = await suggestTriage(ticket);
 
           // 6. Turn the suggestion into proposals (code decides which actions exist).
           const expiresAt = new Date(Date.now() + config.agent.approvalTimeoutMinutes * 60_000);
