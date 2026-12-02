@@ -1536,7 +1536,7 @@ const byCategory = (cat) => triageTickets.filter((t) => t.expected.category === 
 
 H1(
   '9',
-  'Evals: measuring quality (Task 7.1 + 7.2) and what to review before 7.3',
+  'Evals: measuring quality (Task 7.1 – 7.3) and what to know before 7.4',
   `
 <p>Parts 1–8 built the system. Part 9 answers the question an interviewer always asks:
 <b>"How do you know it works?"</b> The answer is <b>evals</b>: a fixed test set with the right
@@ -1545,14 +1545,14 @@ ${diagram(
   `
 flowchart LR
   d["7.1 Datasets<br/>right answers written down"] --> c["7.2 Chat runner<br/>pnpm eval:chat"]
-  d --> t["7.3 Triage runner<br/>(next)"]
-  c --> p["7.4 promptfoo + CI"]
+  d --> t["7.3 Triage runner<br/>pnpm eval:triage"]
+  c --> p["7.4 promptfoo + CI<br/>(next)"]
   t --> p
   p --> r["7.5 Report"]
   classDef done fill:#d1fadf,stroke:#157f3b,color:#0b3d1c;
   classDef next fill:#fff3b0,stroke:#c58a00,color:#5c4100;
-  class d,c done;
-  class t next;
+  class d,c,t done;
+  class p next;
 `,
   'Green = done. Yellow = next. This part covers the green boxes and prepares the yellow one.',
 )}
@@ -1786,7 +1786,7 @@ ${key('A grader bug looks <b>exactly</b> like a model bug in the score. Always r
 
 H2(
   '9.4',
-  'Before 7.3: the rubric you review against',
+  'The rubric you review the labels against',
   `
 <p>Task 7.3 will score triage against <code>triage.yaml</code>. If a label there is wrong, the score
 is wrong. So a human (you) checks every label against the rubric below. This is the same rubric the
@@ -1867,47 +1867,240 @@ H2(
 
 H2(
   '9.7',
-  'What 7.3 will do (preview)',
+  'Task 7.3: the triage eval runner',
   `
+<p><code>pnpm eval:triage</code> runs the real triage logic on the ${triageTickets.length} held-out
+tickets and scores category and priority. The big design question: the real agent <b>writes to the
+database</b> (runs, proposals, audit). The eval tickets are not in the database, and we don't want
+40 fake proposals in the approvals list. The answer: <b>split "decide" from "act"</b>.</p>
+${diagram(
+  `
+flowchart TB
+  subgraph real["triageTicket(): real agent"]
+    l["Step 1: load ticket (DB)"] --> run["Step 2: agent_runs row (DB)"]
+    run --> s
+    s --> w["Steps 6-7: proposals + audit (DB)"]
+  end
+  s["Steps 3-5: suggestTriage(ticket)<br/>retrieve → LLM → JSON + Zod → guards<br/>NO database writes"]
+  e["eval-triage.ts"] -->|"calls only this"| s
+  classDef pure fill:#fff3b0,stroke:#c58a00,color:#5c4100;
+  class s pure;
+`,
+  'Yellow = the "decide" part. Production and the eval run exactly the same code; only production then writes to the DB.',
+)}
+${snippet({
+  file: 'packages/ai/src/agents/triage.agent.ts',
+  start: 'export async function suggestTriage',
+  end: 'return { suggestion, sources, gen, retrieval };',
+  hl: ['retrieve(', 'suggest(', 'applyGuards('],
+  caption:
+    'Steps 3-5 moved out of <code>triageTicket()</code> unchanged. <code>triageTicket()</code> now calls this function, then writes proposals.',
+})}
+${steps('9.7', [
+  [
+    'Read triage.yaml; pick tickets by id if given; <code>--runs N</code> repeats each ticket.',
+    'packages/ai/scripts/eval-triage.ts',
+  ],
+  ['Embed all ticket texts in one call.', 'warmQueryCache()'],
+  [
+    'For each ticket call <code>suggestTriage()</code>; retry once after 5 s if it fails (timeouts are not wrong answers).',
+    'packages/ai/scripts/eval-triage.ts',
+  ],
+  [
+    'After 5 failures in a row, stop, but still score and save what we have.',
+    'packages/ai/scripts/eval-triage.ts',
+  ],
+  [
+    'Score: strict, lenient, easy vs hard, escalation, confusion tables, stability.',
+    'packages/ai/src/evals/triage-score.ts',
+  ],
+  [
+    'Save every answer; <code>--rescore a.json b.json</code> scores saved files again, merged as runs 1, 2, …',
+    'evals/results/',
+  ],
+])}
+${snippet({
+  file: 'packages/ai/src/evals/triage-score.ts',
+  start: 'const okCat = [',
+  end: 'const priority = {',
+  hl: ['okCat', 'strict:', 'lenient:'],
+  caption:
+    'Strict = the one best label. Lenient = the best label or one from <code>also_ok</code>.',
+})}
+<h4>Results: run 1, 40 tickets</h4>
+${table(
+  ['Score', 'Strict', 'Lenient'],
+  [
+    ['category', '39/40 (98%)', '39/40 (98%)'],
+    ['priority', '36/40 (90%)', '38/40 (95%)'],
+    ['<b>both right</b>', '<b>36/40 (90%)</b>', '<b>38/40 (95%)</b>'],
+    ['easy · hard tickets', '27/28 · 9/12', '– · 11/12'],
+    ['escalation (T022 swelling, T024 takeover)', '2/2', ''],
+  ],
+)}
+<p>Model <code>openai/gpt-oss-120b</code>, prompt <code>triage-v2</code>, about 43k input and 23k
+output tokens for one run. Errors count as wrong (a cautious choice).</p>
+<h4>Reading the confusion table</h4>
+<p>Rows = the expected label, columns = what the model said. The diagonal (bold) is correct; every
+other number is a mix-up.</p>
+${table(
+  ['expected ↓ / model said →', 'critical', 'high', 'medium', 'low', 'ERROR'],
+  [
+    ['critical', '<b>3</b>', '0', '0', '0', '0'],
+    ['high', '0', '<b>8</b>', '0', '0', '0'],
+    ['medium', '0', '1', '<b>18</b>', '0', '1'],
+    ['low', '0', '1', '1', '<b>7</b>', '0'],
+  ],
+)}
+<p>All mistakes are <b>left of the diagonal</b> (columns run critical → low): the model picks a <b>higher</b> priority than the
+label. That is a safe direction (a human looks sooner), but if it grows, "high" stops meaning much.
+The category table was perfect on every ticket that got an answer.</p>
+${table(
+  ['Ticket', 'Expected', 'Model said', 'What happened'],
+  [
+    ['T009', 'refund / medium', 'ERROR', 'Request timed out → retry added to the runner'],
+    [
+      'T006',
+      'billing / <b>low</b>',
+      'billing / high',
+      'Read "price dropped, refund the difference?" as "charged wrongly". A real miss.',
+    ],
+    ['T005', 'billing / medium', 'billing / high', 'Declined card; high is in also_ok → lenient ✓'],
+    [
+      'T034',
+      'technical / low',
+      'technical / medium',
+      'One dead pixel; medium is in also_ok → lenient ✓',
+    ],
+  ],
+)}
+${key('We did <b>not</b> change the prompt because of T006: that would tune on the test. The right fix: add similar "price difference" tickets to the <b>tune</b> set, make the rubric line clearer, check there, then measure here again.')}
+<h4>The quota lesson: 3 runs did not fit in one day</h4>
 ${diagram(
   `
 flowchart LR
-  y["triage.yaml<br/>40 tickets"] --> r["triage the ticket<br/>(dry run: no DB writes)"]
-  r --> g["compare category + priority<br/>strict and lenient"]
-  g --> rep["repeat 3 runs<br/>same ticket, same answer?"]
-  rep --> out["accuracy per category,<br/>confusion table, cost"]
+  a["3 runs = 120 LLM calls<br/>≈ 200k tokens"] --> b["Groq free tier:<br/>200k tokens per DAY"]
+  b --> c["stopped at 115/120<br/>429 tokens per day"]
+  c --> d["bug: the stop crashed<br/>110 answers not saved"]
+  d --> f1["fix 1: break, score and<br/>save partial results"]
+  d --> f2["fix 2: --rescore a.json b.json<br/>merge runs from different days"]
 `,
-  'Same idea as the chat runner, for triage.',
+  'Stability (same ticket, same answer over 3 runs) is still to be measured: run 2 more runs on a fresh day and merge.',
 )}
-${table(
-  ['Question', 'Planned answer'],
+${lesson([
   [
-    [
-      'Why a dry run?',
-      "Today <code>triageTicket()</code> loads the ticket from the DB and writes proposals. Eval tickets are not in the DB, and we don't want 40 fake proposals in the approvals list.",
-    ],
-    [
-      'Why strict and lenient?',
-      'Strict shows the real hit rate; lenient forgives honest judgement calls. A big gap means the rubric needs work.',
-    ],
-    [
-      'Why repeat runs?',
-      'LLMs are not deterministic. If the same ticket gets "high" once and "medium" once, that ticket is unstable: a useful finding.',
-    ],
-    [
-      'Why a confusion table?',
-      'It shows <b>which</b> labels get mixed up (e.g. billing ↔ refund), so you know which rubric line to fix.',
-    ],
-    [
-      'Cost?',
-      'About 40 LLM calls per run (one per ticket), so 3 runs ≈ 120 calls on the free tier.',
-    ],
+    'The eval would create runs and proposals',
+    '<code>triageTicket()</code> always writes to the DB',
+    'Extract <code>suggestTriage()</code>',
   ],
-)}`,
+  [
+    'The first ticket id was ignored',
+    '<code>indexOf</code> = -1, and -1 + 1 = 0 was skipped',
+    'Only skip flag positions that exist (found in a 3-ticket trial)',
+  ],
+  ['T009 counted as wrong', 'Network timeout', 'Retry once per ticket'],
+  ['3-run test hit 429', 'Free daily token limit', 'Plan quota; merge runs across days'],
+  ['110 answers lost', 'The stop threw an error before saving', 'Save partial results'],
+])}`,
 );
 
 H2(
   '9.8',
+  'Before 7.4: promptfoo, CI and the quota trade-off',
+  `
+<p>So far you run the evals by hand. Task 7.4 makes them <b>automatic</b>: a pull request that
+makes quality worse should be stopped before it is merged.</p>
+${table(
+  ['Word', 'Simple meaning'],
+  [
+    [
+      '<b>CI</b> (continuous integration)',
+      'Checks GitHub runs on every pull request. Today: install, lint, format check, typecheck.',
+    ],
+    [
+      '<b>GitHub Actions</b>',
+      "GitHub's CI service. The steps are written in <code>.github/workflows/ci.yml</code>.",
+    ],
+    [
+      '<b>promptfoo</b>',
+      'A popular open-source eval tool. Test cases in YAML, assertions (contains, JSON, LLM judge), a results table in the browser, and a CI mode.',
+    ],
+    [
+      '<b>Eval gate</b>',
+      'A rule such as "chat PASS must stay ≥ 95%". Below it, the CI check fails and the PR shows a red ✗.',
+    ],
+    [
+      '<b>GitHub secrets</b>',
+      'Where API keys live for CI. Never in the repo, never printed in logs.',
+    ],
+    [
+      '<b>Offline vs live eval</b>',
+      'Offline: score saved answers or test the grader (no LLM, free). Live: call the real model (costs tokens, needs keys and a database).',
+    ],
+  ],
+)}
+<h4>What CI does today</h4>
+${snippet({
+  file: '.github/workflows/ci.yml',
+  start: 'jobs:',
+  end: '#     ANTHROPIC_API_KEY',
+  hl: ['pnpm lint', 'pnpm typecheck', 'TODO task 7'],
+  caption: 'The eval step is still a TODO. 7.4 fills it in.',
+})}
+<h4>The problem: live evals in CI are expensive and need a lot</h4>
+${diagram(
+  `
+flowchart LR
+  pr["every push to a PR"] --> ci["GitHub runner<br/>(empty Linux machine)"]
+  ci --> need1["needs Postgres + pgvector<br/>with the help centre ingested"]
+  ci --> need2["needs Groq + Voyage keys<br/>(GitHub secrets)"]
+  ci --> need3["needs tokens:<br/>chat ~27k + triage ~66k per run"]
+  need3 --> q["free limit 200k per DAY<br/>→ 2 pushes use it all"]
+`,
+  'This is why 7.4 is a design decision, not just "add one line to ci.yml".',
+)}
+${table(
+  ['Option', 'What runs on every PR', 'Cost', 'Catches'],
+  [
+    [
+      'A. Offline only',
+      'Grader tests + re-score saved answers',
+      'Free, fast, no keys',
+      'Broken grader / runner code; not a worse prompt',
+    ],
+    [
+      'B. Small live smoke set',
+      '~5 chat + ~5 triage cases',
+      '~15k tokens',
+      'Big breakages (e.g. JSON broken, retrieval empty)',
+    ],
+    [
+      'C. Full live eval',
+      'All 38 + 40 cases',
+      '~90k tokens',
+      'Everything, but 2 pushes per day max',
+    ],
+    [
+      'D. Full eval on demand',
+      'A manual button / label on the PR, or nightly',
+      'Only when asked',
+      'Everything, when it matters (prompt or model changes)',
+    ],
+  ],
+)}
+${key('The likely answer for this project: <b>A on every PR</b> (free), <b>B or D</b> when prompts, the model or retrieval change. Real teams do the same: cheap checks always, expensive evals when they matter.')}
+<h4>Why promptfoo if we already have runners?</h4>
+${why([
+  '<b>Standard tool:</b> interviewers and teams know it; your results look familiar.',
+  '<b>Compare side by side:</b> two prompts or two models on the same cases in one table (e.g. answer-v2 vs a new answer-v3).',
+  "<b>Built-in assertions:</b> contains, regex, is-json, latency, cost, and <code>llm-rubric</code> (an LLM judge) for things text matching can't check, like faithfulness.",
+  '<b>Red-teaming:</b> it can generate attack prompts (Task 8 uses <code>evals/promptfoo/redteam/</code>).',
+  "<b>Our own runners stay:</b> they know our pipeline (sources, citations, strict/lenient). promptfoo calls our code through a small provider, it doesn't replace it.",
+])}`,
+);
+
+H2(
+  '9.9',
   'Check yourself: Task 7 questions',
   [
     qa(31, "Why can't we report the 12/12 from triage:check as our accuracy?", {
@@ -1974,11 +2167,55 @@ H2(
       ],
       tip: '"An eval is only as good as its labels; a human owns the ground truth."',
     }),
+    qa(39, 'How do you eval an agent that writes to a database?', {
+      a: 'Split "decide" from "act". The eval calls <code>suggestTriage()</code> (retrieve → LLM → guards) and never the part that writes proposals.',
+      w: 'Same code as production, no side effects: no fake runs or proposals in the approvals list.',
+      check: [
+        'Open <code>packages/ai/src/agents/triage.agent.ts</code>: find <code>suggestTriage</code> and where <code>triageTicket</code> calls it.',
+        'Run <code>pnpm eval:triage EVAL-T001</code>, then in pgAdmin <code>SELECT count(*) FROM agent_runs</code> before and after → unchanged.',
+      ],
+      tip: '"I made the agent’s decision testable without side effects."',
+    }),
+    qa(40, 'Strict 90% and lenient 95%: what do the two numbers tell you?', {
+      a: 'Strict = how often the model picks the one best label. Lenient also accepts honest alternatives. The gap (2 tickets) = judgement calls.',
+      w: 'Report both, with counts (36/40, 38/40). A big gap means the rubric needs clearer rules.',
+      check: [
+        'In the run table find T005 and T034 marked <code>~</code>, and their <code>also_ok</code> in triage.yaml.',
+      ],
+    }),
+    qa(41, 'What does the confusion table show here?', {
+      a: 'All priority mistakes are left of the diagonal: the model picks a higher priority than the label (low → high, low → medium, medium → high).',
+      w: 'It tells you which rule to fix (when is something "high"?), not just that the score is 90%.',
+      check: [
+        'Run <code>pnpm eval:triage --rescore &lt;results file&gt;</code> and read the priority confusion table.',
+      ],
+    }),
+    qa(42, 'The model misses T006. Do you fix the prompt?', {
+      a: 'No, not because of a held-out ticket. Add similar cases to the tune set, clarify the rubric line, check there, then re-measure on the held-out set.',
+      w: 'Fixing the prompt for one test ticket makes the score dishonest: it measures memory again.',
+      check: ['Read T006 in triage.yaml and the rubric lines for "high" and "low" (section 9.4).'],
+      tip: '"Misses are findings: I fix the cause the right way, not the score."',
+    }),
+    qa(43, 'Why did the 3-run test fail, and what did you change?', {
+      a: '3 runs ≈ 200k tokens = Groq’s whole free daily limit (429). The stop also crashed before saving. Now partial results are saved and <code>--rescore a.json b.json</code> merges runs from different days.',
+      w: 'Know your quota before a big eval, and never lose finished work.',
+      check: [
+        'In <code>eval-triage.ts</code> find <code>stoppedEarly</code> and <code>break outer</code>.',
+      ],
+    }),
+    qa(44, 'Why not run the full evals in CI on every push?', {
+      a: 'They need a database with the help centre, API keys and about 90k tokens per run; the free limit is 200k per day. So: free offline checks on every PR, live evals when prompts or models change.',
+      w: 'Cheap checks always, expensive checks when they matter. This is the main design choice of 7.4.',
+      check: [
+        'Open <code>.github/workflows/ci.yml</code>: find the TODO for evals.',
+        'Re-read the options table in 9.8.',
+      ],
+    }),
   ].join(''),
 );
 
 H2(
-  '9.9',
+  '9.10',
   'Your Task 7 checklist',
   `${table(
     ['#', 'What', 'Where', 'Done'],
@@ -1987,7 +2224,7 @@ H2(
       ['2', 'Explain tune vs measure (held out)', '9.1', '☐'],
       ['3', 'Read one chat case and one triage case', '9.2', '☐'],
       ['4', 'Run <code>pnpm eval:chat</code> and read the summary', '9.3', '☐'],
-      ['5', 'Make a case fail on purpose (Q33)', '9.8', '☐'],
+      ['5', 'Make a case fail on purpose (Q33)', '9.9', '☐'],
       ['6', 'Review the ' + hardTickets.length + ' hard tickets', '9.5', '☐'],
       [
         '7',
@@ -1995,7 +2232,11 @@ H2(
         '9.6',
         '☐',
       ],
-      ['8', 'Tell me "labels reviewed" (plus any changes) → I start 7.3', '–', '☐'],
+      ['8', 'Explain "decide vs act" and why the eval writes nothing to the DB', '9.7', '☐'],
+      ['9', 'Read the confusion table: which way are the mistakes?', '9.7', '☐'],
+      ['10', 'Explain the quota lesson (429, partial save, merge runs)', '9.7', '☐'],
+      ['11', 'Explain the CI options A–D and which you would pick', '9.8', '☐'],
+      ['12', 'Tell me "labels reviewed" (plus any changes); then 7.4 starts', '–', '☐'],
     ],
   )}`,
 );
