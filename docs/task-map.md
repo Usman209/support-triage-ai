@@ -28,7 +28,7 @@ Status: `[ ]` not started, `[~]` in progress, `[x]` done.
   - [x] 8.1 Threat model + PII redaction (`redactPII`: email, phone, card with Luhn, IBAN) before embedding, LLM and tracing
   - [x] 8.2 Prompt-injection defence (neutralise tags, detect, output leak check) + consistency guard (account takeover ⇒ critical)
   - [x] 8.3 Rate limit (sliding window, 429 + Retry-After) + daily token budget (`DAILY_TOKEN_BUDGET`, 503)
-  - [ ] 8.4 Login (OIDC) + roles
+  - [x] 8.4 Login with Keycloak (OIDC, Auth.js) + roles agent/viewer; API verifies tokens (JWKS); reviewer from the token
   - [ ] 8.5 Red-teaming (promptfoo) + security headers
 - [ ] **9. Deployment**: Docker images, Terraform (AKS, ACR, Postgres), Helm chart, CD pipeline
 - [ ] **10. Monitoring**: Langfuse traces, OpenTelemetry, cost and quality dashboard, alerts

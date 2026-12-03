@@ -2786,8 +2786,8 @@ ${table(
       'next',
     ],
     ['Abuse and cost', 'A script sends 10,000 questions; the free quota is gone', '8.3', '✅ 11.3'],
-    ['No login', 'Anyone can approve a refund through the API', '8.4', 'next'],
-    ['Unknown weak spots', 'Attacks nobody thought of', '8.5', ''],
+    ['No login', 'Anyone can approve a refund through the API', '8.4', '✅ 11.4'],
+    ['Unknown weak spots', 'Attacks nobody thought of', '8.5', 'next'],
   ],
 )}
 ${table(
@@ -3086,6 +3086,134 @@ ${key('Fail early and politely: a 429 or 503 with a clear reason is better than 
 );
 
 H2(
+  '11.4',
+  'Task 8.4: login with Keycloak (OIDC) and roles',
+  `
+<p>Before this step anyone who could reach the API could triage and approve, and the “reviewer” was
+whatever name was typed in a box. Now everyone signs in through <b>Keycloak</b> (a free,
+open-source login server in Docker), the API checks the login token on every request, and the
+reviewer comes from the token.</p>
+${table(
+  ['Word', 'Simple meaning'],
+  [
+    [
+      '<b>OIDC</b>',
+      'OpenID Connect: the standard way an app asks a login server “who is this user?”',
+    ],
+    [
+      '<b>Realm / client</b>',
+      'Our space in Keycloak (<code>support-triage</code>) / our registered app (<code>support-triage-web</code>)',
+    ],
+    ['<b>Access token</b>', 'A signed JWT: who the user is and their roles. Lives 5 minutes.'],
+    ['<b>Refresh token</b>', 'Lets the web server get a new access token without the password'],
+    ['<b>JWKS</b>', 'Keycloak’s public keys; the API checks token signatures with them'],
+    [
+      '<b>401 vs 403</b>',
+      '401 = we don’t know you (no or bad token) · 403 = we know you, but you lack the role',
+    ],
+  ],
+)}
+${diagram(
+  `
+sequenceDiagram
+  participant B as Browser
+  participant W as Web (Next.js)
+  participant K as Keycloak
+  participant A as API
+  B->>W: open /approvals
+  W-->>B: sign-in page
+  B->>K: login page (password typed HERE only)
+  K-->>B: redirect back with a code
+  B->>W: callback with the code
+  W->>K: code + client secret
+  K-->>W: access + refresh token
+  W-->>B: encrypted session cookie
+  B->>W: /api/approvals
+  W->>A: Authorization Bearer token
+  A->>A: signature, issuer, expiry, azp, role
+  A-->>W: 200 / 401 / 403
+`,
+  'The app never sees the password. The web server refreshes the access token quietly before it expires.',
+)}
+${snippet({
+  file: 'apps/api/src/middleware/auth.ts',
+  start: 'const { payload } = await jwtVerify',
+  end: 'roles: KNOWN_ROLES.filter',
+  hl: ['jwtVerify', 'payload.azp !== clientId', 'realm_access'],
+  caption:
+    'The API verifies the token itself with cached public keys: no call to Keycloak per request.',
+})}
+${snippet({
+  file: 'apps/api/src/routes/approvals.ts',
+  start: ".post('/:id/approve', requireRole('agent')",
+  end: "reviewer: c.get('user').username",
+  hl: ["requireRole('agent')", "c.get('user').username"],
+  caption:
+    'Only agents may decide, and the reviewer written to the audit log is the signed-in user, never a name from the body.',
+})}
+${table(
+  ['Route', 'viewer', 'agent', 'no token'],
+  [
+    ['<code>GET /health</code>, <code>GET /</code>', '✓', '✓', '✓'],
+    [
+      '<code>POST /chat</code>, <code>GET /approvals</code>, <code>GET /tickets/:ref</code>',
+      '✓',
+      '✓',
+      '401',
+    ],
+    ['<code>POST /tickets/:ref/triage</code>, approve, reject', '<b>403</b>', '✓', '401'],
+  ],
+)}
+${why([
+  '<b>Keycloak</b> speaks the same OIDC as Entra ID, Okta or Auth0, so the code is the same as in a company; it is free and runs in Docker.',
+  '<b>Setup by script</b> (<code>pnpm auth:setup</code>), not a committed realm file: passwords and the client secret stay in <code>.env</code>.',
+  '<b>Check <code>azp</code></b>: a token issued to another app in the same realm is refused.',
+  '<b>Hide buttons for viewers AND check in the API.</b> The UI is for comfort; the API is the security boundary.',
+  '<b>Sign-out is a POST form</b> and also ends the Keycloak session, so the next sign-in asks for the password again.',
+  '<b><code>AUTH_REQUIRED=false</code></b> lets you develop without Keycloak (a “dev” agent user, with a warning). Never in production.',
+])}
+<h4>How we checked it</h4>
+${table(
+  ['Check', 'Result'],
+  [
+    [
+      'Offline tests: forged, expired, wrong-issuer, wrong-client tokens; roles',
+      '81/81 (11 new auth tests, own key pair, no Keycloak needed)',
+    ],
+    ['Live API: no token / fake token / viewer approves / viewer triages', '401 / 401 / 403 / 403'],
+    [
+      'Live end to end: a script clicks through the real Keycloak login as agent1 and viewer1',
+      'Both sign in and see their name; viewer gets 403 on approve/triage; sign-out → 401',
+    ],
+    ['Wrong password', 'Stays on Keycloak: “Invalid username or password”'],
+    [
+      'Token refresh (token life set to 70 s for the test)',
+      'New token after 15 s; the request still succeeds',
+    ],
+    ['No-login mode', 'Pages and API work as the <code>dev</code> user'],
+  ],
+)}
+${lesson([
+  [
+    'The reviewer name came from the request body',
+    'Built before login existed (Part 5)',
+    'Reviewer = signed-in user from the verified token',
+  ],
+  [
+    'Test login: Keycloak answered 400',
+    'Its cookies are Secure; Python requests won’t send them over http (browsers do on localhost)',
+    'The test script treats localhost like a browser',
+  ],
+  [
+    'Web still demanded login with <code>AUTH_REQUIRED=false</code>',
+    'Only the API knew the switch',
+    'Web middleware and approvals page follow it too',
+  ],
+])}
+${key('Never build password handling yourself; use an identity provider. Check identity and roles in the API, and take “who did it” from the verified token, never from user input.')}`,
+);
+
+H2(
   '11.8',
   'Check yourself: Task 8 questions',
   [
@@ -3166,6 +3294,35 @@ H2(
       w: 'Know where your state lives before you scale.',
       check: ['Read the header comment of <code>packages/ai/src/security/rate-limiter.ts</code>.'],
     }),
+    qa(64, 'How does the API know who the user is?', {
+      a: 'It verifies the OIDC access token itself: the signature with Keycloak’s public keys (JWKS), the issuer, the expiry and the client (azp). Then it reads the roles from realm_access.',
+      w: 'No call to Keycloak per request; the keys are downloaded once and cached.',
+      check: [
+        'Read <code>authenticate()</code> in <code>apps/api/src/middleware/auth.ts</code>.',
+        'Run <code>curl -i http://localhost:3011/approvals</code> → 401.',
+      ],
+      tip: '"The API trusts the signature, not the caller."',
+    }),
+    qa(65, '401 or 403: what is the difference here?', {
+      a: '401 = no valid token (we don’t know you). 403 = a valid token without the needed role, e.g. viewer1 approving.',
+      w: 'The web app turns 401 into “sign in again” and 403 into “you may not do this”.',
+      check: [
+        'Sign in as viewer1 and look at the approvals page (read-only).',
+        'Read <code>requireRole()</code> in <code>auth.ts</code>.',
+      ],
+    }),
+    qa(66, 'Why is the reviewer taken from the token and not from the request?', {
+      a: 'Anything in the request body can be faked. The token is signed by Keycloak and can’t be changed, so the audit log shows who really approved.',
+      w: 'Before 8.4 anyone could approve “as” anyone by typing a name.',
+      check: [
+        "In <code>apps/api/src/routes/approvals.ts</code> find <code>c.get('user').username</code>.",
+      ],
+    }),
+    qa(67, 'Where do the tokens live, and what is the remaining risk?', {
+      a: 'In an encrypted cookie (AUTH_SECRET) handled by the web server. The access token is also in the session JSON, so the user’s own browser JavaScript could read it; it lives 5 minutes.',
+      w: 'A stricter design keeps tokens only on the server (backend-for-frontend session store).',
+      check: ['Read section 8 of <code>docs/learning/24-security-login.md</code>.'],
+    }),
   ].join(''),
 );
 
@@ -3195,7 +3352,10 @@ H2(
       ['8', 'Explain why the account_security guard is not tuning on the test set', '11.2', '☐'],
       ['9', 'Explain 429 vs 503 here, and why /health is never limited', '11.3', '☐'],
       ['10', 'Run 8.3 “Try it” step 2 (limit 3, the 4th request is 429)', '11.3', '☐'],
-      ['11', 'Merge the 8.3 PR; then 8.4 starts', '–', '☐'],
+      ['11', 'Explain the login flow (browser → Keycloak → code → tokens → API)', '11.4', '☐'],
+      ['12', 'Sign in as agent1 and as viewer1; compare what each can do', '11.4', '☐'],
+      ['13', 'Explain 401 vs 403 and why the reviewer comes from the token', '11.4', '☐'],
+      ['14', 'Merge the 8.4 PR; then 8.5 starts', '–', '☐'],
     ],
   )}`,
 );

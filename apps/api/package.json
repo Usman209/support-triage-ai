@@ -7,7 +7,8 @@
     "dev": "tsx watch src/index.ts",
     "start": "tsx src/index.ts",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test \"src/**/*.test.ts\""
+    "test": "tsx --test \"src/**/*.test.ts\"",
+    "auth:setup": "tsx scripts/auth-setup.ts"
   },
   "dependencies": {
     "@hono/node-server": "^1.13.0",
@@ -16,7 +17,8 @@
     "@sta/ai": "workspace:*",
     "@sta/db": "workspace:*",
     "@sta/shared": "workspace:*",
-    "hono": "^4.6.0"
+    "hono": "^4.6.0",
+    "jose": "^6.2.19"
   },
   "devDependencies": {
     "tsx": "^4.19.0"

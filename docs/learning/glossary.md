@@ -136,4 +136,10 @@
 | **Retry-After**                   | Response header telling the client how many seconds to wait before trying again.                         |
 | **Token budget**                  | A cap on LLM tokens per day; above it, calls are refused before reaching the provider.                   |
 | **X-Forwarded-For**               | Header in which a proxy passes on the original client's address. Can be faked: trust only your proxy.    |
+| **OIDC (OpenID Connect)**         | Standard protocol for "sign in with an identity provider"; built on OAuth 2.0.                           |
+| **Identity provider (IdP)**       | The login server that owns users and passwords: Keycloak here; Entra ID, Okta, Auth0 elsewhere.          |
+| **Keycloak realm**                | A separate space in Keycloak for one app: its own users, roles, clients and settings.                    |
+| **Access token / refresh token**  | Short-lived signed token that proves who you are / longer-lived token used to get a new access token.    |
+| **JWT / JWKS**                    | JSON Web Token (signed JSON) / the identity provider's public keys used to verify the signature.         |
+| **401 vs 403**                    | 401 = not authenticated (no valid token); 403 = authenticated but not allowed (missing role).            |
 | **Exit code**                     | The number a command returns: 0 = success, anything else = failure. CI stops on a non-zero code.         |

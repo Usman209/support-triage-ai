@@ -2,8 +2,10 @@
 import { Hono } from 'hono';
 import { answerQuestion } from '@sta/ai';
 import { ChatRequestSchema } from '@sta/shared';
+import { requireRole } from '../middleware/auth';
 
-export const chatRoutes = new Hono().post('/', async (c) => {
+// Any signed-in role may ask the help centre (task 8.4).
+export const chatRoutes = new Hono().post('/', requireRole('agent', 'viewer'), async (c) => {
   // Validate input at the boundary: never pass unchecked data to the LLM layer.
   const body: unknown = await c.req.json().catch(() => null);
   const parsed = ChatRequestSchema.safeParse(body);

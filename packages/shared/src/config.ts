@@ -131,6 +131,15 @@ const envSchema = z.object({
   OIDC_CLIENT_ID: optionalString(),
   OIDC_CLIENT_SECRET: optionalString(),
 
+  // Login (task 8.4)
+  AUTH_REQUIRED: bool(),
+  AUTH_SECRET: optionalString(),
+  KEYCLOAK_PORT: port(),
+  KEYCLOAK_ADMIN_USER: optionalString(),
+  KEYCLOAK_ADMIN_PASSWORD: optionalString(),
+  AUTH_TEST_AGENT_PASSWORD: optionalString(),
+  AUTH_TEST_VIEWER_PASSWORD: optionalString(),
+
   // Object storage (MinIO). Root credentials are deliberately not loaded into the app.
   MINIO_ENDPOINT: optionalUrl(),
   MINIO_REGION: optionalString(),
@@ -230,6 +239,21 @@ export const config = Object.freeze({
     /** Max LLM tokens (input + output) per UTC day, per process; 0 = unlimited (task 8.3). */
     dailyTokenBudget: env.DAILY_TOKEN_BUDGET,
     rateLimitPerMinute: env.RATE_LIMIT_PER_MINUTE,
+  },
+  auth: {
+    /** false = no login (local dev only): every request is a "dev" user with the agent role. */
+    required: env.AUTH_REQUIRED,
+    /** Keycloak realm URL, e.g. http://localhost:8180/realms/support-triage */
+    issuerUrl: env.OIDC_ISSUER_URL,
+    clientId: env.OIDC_CLIENT_ID,
+    clientSecret: env.OIDC_CLIENT_SECRET,
+    /** Encrypts the web app's login cookie (Auth.js). */
+    cookieSecret: env.AUTH_SECRET,
+    keycloakPort: env.KEYCLOAK_PORT,
+    keycloakAdminUser: env.KEYCLOAK_ADMIN_USER,
+    keycloakAdminPassword: env.KEYCLOAK_ADMIN_PASSWORD,
+    testAgentPassword: env.AUTH_TEST_AGENT_PASSWORD,
+    testViewerPassword: env.AUTH_TEST_VIEWER_PASSWORD,
   },
   integrations: {
     ticketingApiUrl: env.TICKETING_API_URL,
