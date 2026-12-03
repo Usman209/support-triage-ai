@@ -11,6 +11,7 @@ import {
   NOT_FOUND_ANSWER,
   buildAnswerUserMessage,
 } from '../prompts/answer.prompt';
+import { redactIfEnabled } from '../security/pii';
 import { realTraceId, traceLink } from '../tracing';
 import { citedIds, normaliseCitations } from './citations';
 import { rerank } from './reranker';
@@ -20,7 +21,9 @@ import { retrieve } from './retriever';
  * Answer a question from the knowledge base. Traced in Langfuse as one trace ("rag-chat") with a
  * root "chain" observation; retrieval, embedding and the LLM call appear as child observations.
  */
-export function answerQuestion(question: string): Promise<ChatResponse> {
+export function answerQuestion(rawQuestion: string): Promise<ChatResponse> {
+  // Task 8.1: personal data is replaced BEFORE the question reaches Voyage, the LLM or Langfuse.
+  const { text: question, counts: piiRedacted, total: piiTotal } = redactIfEnabled(rawQuestion);
   return propagateAttributes(
     {
       traceName: 'rag-chat',
@@ -47,6 +50,7 @@ export function answerQuestion(question: string): Promise<ChatResponse> {
                 sources: response.sources.length,
                 llmCalled: response.model !== null,
                 timings: response.timings,
+                ...(piiTotal ? { piiRedacted } : {}),
               },
             });
             const traceId = realTraceId(observation.traceId);

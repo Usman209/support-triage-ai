@@ -123,4 +123,9 @@
 | **exec provider (promptfoo)**     | promptfoo runs a command for each test and reads its output; here, our own pipeline script.              |
 | **Eval report**                   | One page with setup, scores vs gates, misses, stability, cost, limits and next steps.                    |
 | **Free tier / quota**             | What a service gives without paying, e.g. tokens per day or requests per minute.                         |
+| **PII**                           | Personally identifiable information: e-mail, phone, card number, IBAN, name, address.                    |
+| **Redaction**                     | Replacing sensitive text with a tag such as `[email]` before it is sent or stored.                       |
+| **Luhn checksum**                 | The check digit in every real card number; random numbers usually fail it.                               |
+| **NER**                           | Named-entity recognition: a model that finds names, places, organisations in text.                       |
+| **Threat model**                  | A list of what can go wrong (risks), with an example and the defence for each.                           |
 | **Exit code**                     | The number a command returns: 0 = success, anything else = failure. CI stops on a non-zero code.         |

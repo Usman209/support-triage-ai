@@ -220,4 +220,10 @@ Tip: a strong answer has **what**, **why**, and **a trade-off**.
 101.  **What can't you do on free tiers?** Scale and comparison: many repeated runs, live CI evals,
       an LLM judge, model comparisons, big red-team runs. Features are not blocked.
 
+102.  **Where do you redact PII in a RAG system?** At the boundary, on user text, before
+      embedding, the LLM and tracing; not on your own public help-centre articles.
+103.  **How do you keep a redactor from breaking the product?** Test what must NOT change (order
+      numbers, durations, dates) as well as what must, and run it over the eval sets.
+104.  **What can't regex-based redaction catch?** Names and addresses: they need NER (e.g. Presidio).
+
 <!-- New questions are added here as each task is built (RAG, agent, evals, security, deployment, monitoring). -->

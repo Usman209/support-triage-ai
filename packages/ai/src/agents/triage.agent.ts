@@ -42,6 +42,7 @@ import { citedIds, normaliseCitations } from '../rag/citations';
 import { rerank } from '../rag/reranker';
 import { retrieve } from '../rag/retriever';
 import { realTraceId, traceLink } from '../tracing';
+import { redactIfEnabled } from '../security/pii';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -133,7 +134,13 @@ function applyGuards(s: TriageSuggestion, sourceCount: number): TriageSuggestion
  * triageTicket() uses it for real runs; the triage eval (task 7.3) uses it directly, so the eval
  * tests exactly the same logic but creates no runs or proposals.
  */
-export async function suggestTriage(ticket: TriageTicketInput) {
+export async function suggestTriage(rawTicket: TriageTicketInput) {
+  // Task 8.1: personal data is replaced BEFORE the ticket text reaches Voyage, the LLM or Langfuse.
+  const ticket = {
+    ...rawTicket,
+    subject: redactIfEnabled(rawTicket.subject).text,
+    description: redactIfEnabled(rawTicket.description).text,
+  };
   const retrieval = await retrieve(triageQuery(ticket));
   const relevant = retrieval.chunks.filter((c) => c.distance <= config.rag.maxDistance);
   const sources = rerank(relevant).map((c, i) => ({
@@ -161,7 +168,12 @@ export function triageTicket(ref: string): Promise<TriageRunResult> {
         // 1. Load the ticket.
         const ticket = await loadTicket(ref);
         observation.update({
-          input: { ticket: ticket.externalId, subject: ticket.subject, product: ticket.product },
+          // Task 8.1: the subject is redacted here too, so Langfuse never stores raw PII.
+          input: {
+            ticket: ticket.externalId,
+            subject: redactIfEnabled(ticket.subject).text,
+            product: ticket.product,
+          },
         });
 
         // 2. Record the run before doing anything expensive.

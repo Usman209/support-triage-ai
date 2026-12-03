@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Step 21 PII redaction</title>
+    <link rel="stylesheet" href="../assets/style.css" />
+    <script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
+    <script src="../assets/diagram.js"></script>
+  </head>
+  <body>
+    <header class="top">
+      <div class="wrap">
+        <strong>support-triage-ai</strong>
+        <span class="crumbs"><a href="../index.html">Visual guide</a> › Step 21</span>
+        <span class="spacer"></span>
+        <button class="theme-btn" type="button">Light / dark</button>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <section class="hero">
+        <span class="eyebrow">Step 21 · Task 8.1</span>
+        <h1>Security overview and PII redaction</h1>
+        <p class="lead">
+          Emails, phone numbers, card numbers and IBANs in customer text become
+          <code>[email]</code>, <code>[phone]</code>, <code>[card]</code>, <code>[iban]</code>
+          before the text reaches Voyage, the LLM or Langfuse.
+        </p>
+      </section>
+
+      <h2>1. Task 8: the risks and the steps</h2>
+      <div class="card diagram">
+        <pre class="mermaid">
+flowchart LR
+  a["8.1 PII leaves<br/>our system"] --> b["8.2 Prompt injection<br/>+ consistency guard"]
+  b --> c["8.3 Rate limit<br/>+ daily budget"]
+  c --> d["8.4 Login (OIDC)<br/>+ roles"]
+  d --> e["8.5 Red-teaming"]
+  classDef done fill:#d1fadf,stroke:#157f3b,color:#0b3d1c;
+  class a done;
+</pre>
+      </div>
+
+      <h2>2. Where redaction happens</h2>
+      <div class="card diagram">
+        <pre class="mermaid">
+flowchart LR
+  q["Customer text<br/>card 4111 1111 1111 1111<br/>+ an e-mail address"] --> r["redactPII()<br/>at the very start"]
+  r --> t["card [card]<br/>+ [email]"]
+  t --> v["Voyage<br/>(embedding)"]
+  t --> g["Groq<br/>(LLM)"]
+  t --> l["Langfuse<br/>(trace)"]
+  kb["Help-centre articles<br/>(public support contacts)"] -.->|"not redacted"| g
+</pre>
+        <p class="caption">
+          Live check: the captured LLM message held only [card] [email] [phone].
+        </p>
+      </div>
+
+      <h2>3. Avoiding false positives</h2>
+      <div class="card table-wrap">
+        <table>
+          <tr>
+            <th>Type</th>
+            <th>Rule</th>
+            <th>Stays unchanged</th>
+          </tr>
+          <tr>
+            <td>card</td>
+            <td>13–19 digits + valid Luhn checksum</td>
+            <td>random tracking numbers</td>
+          </tr>
+          <tr>
+            <td>phone</td>
+            <td>9–15 digits, not a date</td>
+            <td>ORD-1234-5678 · 5-7 days · 2026-12-03 10:30</td>
+          </tr>
+          <tr>
+            <td>email · iban</td>
+            <td>fixed formats</td>
+            <td>–</td>
+          </tr>
+        </table>
+        <p class="caption">
+          0 of the 118 eval texts change; 0 of the 8,481 stored tickets would change.
+        </p>
+      </div>
+
+      <h2>Files</h2>
+      <div class="card files">
+        <span class="file new">packages/ai/src/security/pii.ts</span>
+        <span class="file new">packages/ai/src/security/pii.test.ts</span>
+        <span class="file">packages/ai/src/rag/answer.ts</span>
+        <span class="file">packages/ai/src/agents/triage.agent.ts</span>
+        <span class="file">packages/ai/src/evals/datasets.test.ts</span>
+      </div>
+
+      <h2>Problems and fixes</h2>
+      <div class="problem">
+        <div class="sym">
+          <span class="label">Symptom</span>Triage trace input held the raw subject
+        </div>
+        <div class="cause">
+          <span class="label">Cause</span>Traced before suggestTriage() redacted it
+        </div>
+        <div class="fix"><span class="label">Fix</span>Redact the subject in the trace input</div>
+        <div class="lesson">Lesson: check every place the text goes, including traces.</div>
+      </div>
+
+      <div class="idea">
+        <strong>Interview line:</strong> "Customer text is redacted once, at the boundary, before
+        embedding, the LLM and tracing. Card numbers need a valid Luhn checksum, phones 9–15 digits,
+        so order numbers and dates stay intact; we test that on every eval text. Names and addresses
+        need NER, which is the known gap."
+      </div>
+
+      <div class="pager">
+        <a href="../20-eval-report/index.html">← Step 20</a>
+        <a href="../index.html">Overview</a>
+      </div>
+      <p class="caption">
+        Text version:
+        <a href="../../learning/21-security-pii.md">docs/learning/21-security-pii.md</a>
+      </p>
+    </main>
+  </body>
+</html>
