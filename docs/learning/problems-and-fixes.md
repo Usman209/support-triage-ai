@@ -191,6 +191,8 @@ New problems are added at the bottom of each step's section as we build.
 | 107 | Diagram showed "Unsupported markdown: link"  | Mermaid reads an e-mail address as a link       | No e-mail addresses in diagram labels                         | Check rendered pages, not just the source        |
 | 108 | "You are a pirate now" not flagged           | Pattern only knew "you are now"                 | Also match "you are a/an … now"                               | Test with the real attacks from the eval set     |
 | 109 | Leak check flagged the "not found" reply     | That sentence is part of the system prompt      | Allowed sentences removed before checking                     | Output checks need false-positive tests too      |
+| 110 | All browsers would share one rate limit      | The web server calls the API for every browser  | Forward `X-Forwarded-For`; trust it only from loopback        | Know who the client is before limiting it        |
+| 111 | Live test: every request 429, EADDRINUSE     | An old test server still ran on the port        | Stop processes by port, then repeat                           | Make sure the server under test is the new one   |
 
 ## Debugging habits we used
 

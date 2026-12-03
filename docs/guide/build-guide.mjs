@@ -2785,8 +2785,8 @@ ${table(
       '8.2',
       'next',
     ],
-    ['Abuse and cost', 'A script sends 10,000 questions; the free quota is gone', '8.3', 'next'],
-    ['No login', 'Anyone can approve a refund through the API', '8.4', ''],
+    ['Abuse and cost', 'A script sends 10,000 questions; the free quota is gone', '8.3', '✅ 11.3'],
+    ['No login', 'Anyone can approve a refund through the API', '8.4', 'next'],
     ['Unknown weak spots', 'Attacks nobody thought of', '8.5', ''],
   ],
 )}
@@ -2993,6 +2993,99 @@ ${key('Pattern checks catch <b>known</b> phrasings only. That is why they are on
 );
 
 H2(
+  '11.3',
+  'Task 8.3: rate limit and daily token budget',
+  `
+<p>Two cheap protections against <b>abuse and cost</b>. A <b>rate limit</b> answers HTTP 429 when one
+client sends more than <code>RATE_LIMIT_PER_MINUTE</code> requests in a minute. A <b>daily token
+budget</b> counts every LLM call and answers 503 “daily limit” once <code>DAILY_TOKEN_BUDGET</code>
+(150,000) is used: below Groq’s free 200,000 per day, so users never get a random provider error.</p>
+${diagram(
+  `
+flowchart LR
+  b["Browser"] --> w["Next.js proxy<br/>adds X-Forwarded-For"]
+  w --> rl{"rate limit<br/>per client, 60 s"}
+  rl -->|over| r429["429<br/>Retry-After"]
+  rl -->|ok| route["/chat, /triage, ..."]
+  route --> bud{"daily token<br/>budget"}
+  bud -->|used up| r503["503<br/>daily limit"]
+  bud -->|ok| llm["Groq LLM<br/>tokens counted"]
+`,
+  '/health is never limited: load balancers and Kubernetes probes must always reach it.',
+)}
+${snippet({
+  file: 'packages/ai/src/security/budget.ts',
+  start: 'export function budgetedChatProvider',
+  end: '  };\n}',
+  lines: 11,
+  hl: ['assertAvailable', 'budget.record'],
+  caption:
+    'Every chat provider is wrapped: check before the call, count after it. The third call in the test never reaches the provider.',
+})}
+${snippet({
+  file: 'apps/api/src/middleware/rate-limit.ts',
+  start: 'export function clientKey',
+  end: 'return LOOPBACK.test(remote)',
+  hl: ['LOOPBACK.test(remote)'],
+  caption:
+    'X-Forwarded-For is trusted only from this machine (our own web server). Anyone else could fake it.',
+})}
+${table(
+  ['Decision', 'Why'],
+  [
+    ['Sliding window, not “per clock minute”', 'No burst of 2× the limit around a minute boundary'],
+    [
+      'Tokens, not dollars',
+      'Groq’s free limit is in tokens per day; dollars come later with a price table',
+    ],
+    [
+      'Budget below the provider’s limit',
+      'We fail with a friendly 503 instead of random provider 429s',
+    ],
+    ['Check before, count after', 'One call can go a little over; the next one is refused'],
+    [
+      'In memory',
+      'Simple for one process; Kubernetes replicas (Part 12) would need Redis or a DB table',
+    ],
+    ['Fake clock in tests', '“One minute later” and “the next day” without waiting'],
+  ],
+)}
+<h4>How we checked it</h4>
+${table(
+  ['Check', 'Result'],
+  [
+    ['Offline tests (<code>pnpm test</code>, now AI + API packages)', '70/70 (67 + 3)'],
+    [
+      'Live API with limit 5: 7 requests from one client',
+      '200 ×5, then 429 ×2 with <code>Retry-After: 59</code>',
+    ],
+    ['<code>/health</code> while limited', '200'],
+    [
+      'Live API with budget 1 token: two chat calls',
+      'An answer, then <b>503 budget_exceeded</b> (LLM not called)',
+    ],
+    [
+      'Through the web proxy, limit 3; then another browser address',
+      '200 ×3, 429 ×2; the other browser 200',
+    ],
+  ],
+)}
+${lesson([
+  [
+    'All browsers would share one limit',
+    'The web server calls the API for every browser',
+    'Forward X-Forwarded-For; trust it only from loopback',
+  ],
+  [
+    'Live test: every request 429',
+    'An old test server still ran on the port (EADDRINUSE)',
+    'Stop processes by port and repeat the test',
+  ],
+])}
+${key('Fail early and politely: a 429 or 503 with a clear reason is better than a random provider error or a surprise bill.')}`,
+);
+
+H2(
   '11.8',
   'Check yourself: Task 8 questions',
   [
@@ -3054,6 +3147,25 @@ H2(
         'Read the consistency block in <code>packages/ai/src/agents/triage-guards.ts</code>.',
       ],
     }),
+    qa(61, 'How do you protect an LLM API from abuse and runaway cost?', {
+      a: 'A per-client rate limit (429 + Retry-After) on every route except health, and a daily token budget checked before every LLM call (503 when used up).',
+      w: 'The budget sits below the provider’s free limit, so we fail politely instead of randomly.',
+      check: [
+        'Read <code>packages/ai/src/security/limits.test.ts</code>.',
+        'Try 8.3 step 2 in <code>docs/learning/23-security-rate-limit.md</code>.',
+      ],
+      tip: '"Fail early and politely, before the provider or the bill does."',
+    }),
+    qa(62, 'Why is X-Forwarded-For trusted only from loopback?', {
+      a: 'Anyone can send that header. Only our own web server (on this machine) is allowed to tell us the browser’s address.',
+      w: 'Otherwise a client could put a new fake address in every request and never be limited.',
+      check: ['Find <code>clientKey</code> in <code>apps/api/src/middleware/rate-limit.ts</code>.'],
+    }),
+    qa(63, 'What changes with several API replicas on Kubernetes?', {
+      a: 'In-memory counters are per process: 3 replicas allow 3× the limit and 3× the budget. A shared store (Redis, or a Postgres table) fixes it.',
+      w: 'Know where your state lives before you scale.',
+      check: ['Read the header comment of <code>packages/ai/src/security/rate-limiter.ts</code>.'],
+    }),
   ].join(''),
 );
 
@@ -3081,7 +3193,9 @@ H2(
         '☐',
       ],
       ['8', 'Explain why the account_security guard is not tuning on the test set', '11.2', '☐'],
-      ['9', 'Merge the 8.2 PR; then 8.3 starts', '–', '☐'],
+      ['9', 'Explain 429 vs 503 here, and why /health is never limited', '11.3', '☐'],
+      ['10', 'Run 8.3 “Try it” step 2 (limit 3, the 4th request is 429)', '11.3', '☐'],
+      ['11', 'Merge the 8.3 PR; then 8.4 starts', '–', '☐'],
     ],
   )}`,
 );

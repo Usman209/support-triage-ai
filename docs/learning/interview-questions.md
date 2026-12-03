@@ -233,4 +233,11 @@ Tip: a strong answer has **what**, **why**, and **a trade-off**.
 107.  **Your code guard fixed a test-set miss: is that cheating?** Not if it enforces an existing
       rule in general without looking at the test ticket; check it changes nothing else.
 
+108.  **How do you protect an LLM API from abuse and runaway cost?** A per-client rate limit
+      (429 + Retry-After) and a daily token or dollar budget checked before every LLM call.
+109.  **Why not trust `X-Forwarded-For` from anyone?** Anyone can send it; trust it only from your
+      own proxy (here: requests from loopback).
+110.  **What breaks with an in-memory limiter on Kubernetes?** Each replica counts on its own, so
+      the real limit is N × the setting; use a shared store such as Redis.
+
 <!-- New questions are added here as each task is built (RAG, agent, evals, security, deployment, monitoring). -->
