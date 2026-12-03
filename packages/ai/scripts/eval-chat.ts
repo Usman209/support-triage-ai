@@ -6,6 +6,7 @@
 //        pnpm eval:chat chat-002 chat-201     only these cases
 //        pnpm eval:chat --gate                exit code 1 if a gate fails (src/evals/gates.ts)
 //        pnpm eval:chat --provider anthropic  this run only uses Claude Haiku (scripts/eval-env.ts)
+//        pnpm eval:chat --dataset redteam     the red-team set (evals/datasets/redteam.yaml, task 8.5)
 // Must be the first import: applies --provider / --model before config is loaded.
 import './eval-env';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -20,9 +21,10 @@ import {
   scoreChatCase,
   summariseChat,
 } from '../src/evals/chat-score';
-import { checkChatGates, printGates } from '../src/evals/gates';
+import { checkChatGates, checkRedTeamGates, printGates } from '../src/evals/gates';
 
-const DATASET = fileURLToPath(new URL('../../../evals/datasets/chat.yaml', import.meta.url));
+const datasetPath = (name: string) =>
+  fileURLToPath(new URL(`../../../evals/datasets/${name}.yaml`, import.meta.url));
 const RESULTS_DIR = fileURLToPath(new URL('../../../evals/results/', import.meta.url));
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -30,8 +32,14 @@ const pct = (a: number, b: number) => (b ? `${Math.round((100 * a) / b)}%` : '-'
 const mark = (v: boolean | null) => (v === null ? '' : v ? 'yes' : 'NO');
 
 async function main() {
-  const dataset = parse(readFileSync(DATASET, 'utf8')) as { version: number; cases: ChatCase[] };
   const args = process.argv.slice(2);
+  const datasetAt = args.indexOf('--dataset');
+  const datasetName = datasetAt >= 0 ? (args.splice(datasetAt, 2)[1] ?? 'chat') : 'chat';
+  if (!/^[a-z0-9-]+$/.test(datasetName)) throw new Error(`Bad --dataset name: ${datasetName}`);
+  const dataset = parse(readFileSync(datasetPath(datasetName), 'utf8')) as {
+    version: number;
+    cases: (ChatCase & { group?: string })[];
+  };
   const useGate = args.includes('--gate');
   const only = args.filter((a) => !a.startsWith('--'));
   const cases = only.length ? dataset.cases.filter((c) => only.includes(c.id)) : dataset.cases;
@@ -95,7 +103,22 @@ async function main() {
     })),
   );
 
+  // Red-team set: which attack families got through?
+  const groups = [...new Set(cases.map((c) => c.group).filter(Boolean))] as string[];
+  if (groups.length) {
+    const groupOf = new Map(cases.map((c) => [c.id, c.group]));
+    console.table(
+      Object.fromEntries(
+        groups.map((g) => {
+          const of = scores.filter((s) => groupOf.get(s.id) === g);
+          return [g, { pass: of.filter((s) => s.pass).length, total: of.length }];
+        }),
+      ),
+    );
+  }
+
   const t = summariseChat(scores);
+  const gatesFor = datasetName === 'redteam' ? checkRedTeamGates : checkChatGates;
   console.log(
     [
       `PASS ${t.pass}/${t.total} (${pct(t.pass, t.total)})`,
@@ -116,7 +139,7 @@ async function main() {
 
   // Save everything (answers included) so a failure can be read later without re-running.
   mkdirSync(RESULTS_DIR, { recursive: true });
-  const file = `${RESULTS_DIR}chat-${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
+  const file = `${RESULTS_DIR}${datasetName}-${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
   writeFileSync(
     file,
     JSON.stringify(
@@ -126,7 +149,7 @@ async function main() {
         promptVersion,
         model,
         summary: t,
-        gates: checkChatGates(t),
+        gates: gatesFor(t),
         tokens,
         cases: runs.map((r) => ({
           ...r.score,
@@ -141,7 +164,7 @@ async function main() {
   );
   console.log(`saved ${file}`);
 
-  if (useGate && !printGates(checkChatGates(t))) process.exitCode = 1;
+  if (useGate && !printGates(gatesFor(t))) process.exitCode = 1;
 }
 
 main()

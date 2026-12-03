@@ -24,13 +24,16 @@ Status: `[ ]` not started, `[~]` in progress, `[x]` done.
   - [x] 7.3 Triage eval runner (`pnpm eval:triage`, `--runs 3`, `--rescore`)
   - [x] 7.4 Gates (`--gate`), offline tests in CI (`pnpm test`), promptfoo smoke (`pnpm eval:smoke`), eval-only `--provider`
   - [x] 7.5 Report (`pnpm eval:report` → `evals/REPORT.md`), stability measured, free-tier limits documented
-- [~] **8. Security**: PII redaction, prompt-injection checks, auth (OIDC), rate limits, red-teaming
+- [x] **8. Security** (summary: [security.md](security.md)): PII redaction, prompt-injection checks, auth (OIDC), rate limits, red-teaming
   - [x] 8.1 Threat model + PII redaction (`redactPII`: email, phone, card with Luhn, IBAN) before embedding, LLM and tracing
   - [x] 8.2 Prompt-injection defence (neutralise tags, detect, output leak check) + consistency guard (account takeover ⇒ critical)
   - [x] 8.3 Rate limit (sliding window, 429 + Retry-After) + daily token budget (`DAILY_TOKEN_BUDGET`, 503)
   - [x] 8.4 Login with Keycloak (OIDC, Auth.js) + roles agent/viewer; API verifies tokens (JWKS); reviewer from the token
-  - [ ] 8.5 Red-teaming (promptfoo) + security headers
+  - [x] 8.5 Red-teaming (`pnpm eval:red-team`, 33 attacks, 31/33 held after the `answer-v3` fix) + security headers (CSP)
 - [ ] **9. Deployment**: Docker images, Terraform (AKS, ACR, Postgres), Helm chart, CD pipeline
+  - Carry-overs from Task 8: Keycloak production mode (HTTPS, Postgres), permanent admin or service
+    account for `auth:setup` and remove the temporary admin, password grant off; rate-limit and
+    budget counters in a shared store (Redis/Postgres) for replicas
 - [ ] **10. Monitoring**: Langfuse traces, OpenTelemetry, cost and quality dashboard, alerts
 - [ ] **P1. RAG metrics**: Ragas / DeepEval in `services/py-evals`
 - [ ] **P2. Document parsing**: Docling in `services/py-doc-parser`

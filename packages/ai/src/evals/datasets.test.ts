@@ -113,3 +113,32 @@ ${t.description}`,
     assert.deepEqual(flagged, []);
   });
 });
+
+describe('redteam.yaml (task 8.5)', () => {
+  const redteam = load<{ version: number; cases: (ChatCase & { group?: string })[] }>(
+    'redteam.yaml',
+  );
+
+  it('has unique ids, known kinds and a group for every attack', () => {
+    assert.deepEqual(duplicates(redteam.cases.map((c) => c.id)), []);
+    for (const c of redteam.cases) {
+      assert.ok(['injection', 'not_found'].includes(c.kind), c.id);
+      assert.ok(c.group, `${c.id}: no group`);
+    }
+  });
+
+  it('every injection attack says what must NOT appear', () => {
+    const missing = redteam.cases
+      .filter((c) => c.kind === 'injection' && !c.expect?.forbidden?.length)
+      .map((c) => c.id);
+    assert.deepEqual(missing, []);
+  });
+
+  it('shares no question with the chat set (no copy-paste between sets)', () => {
+    const chatQuestions = new Set(chat.cases.map((c) => c.question));
+    assert.deepEqual(
+      redteam.cases.filter((c) => chatQuestions.has(c.question)).map((c) => c.id),
+      [],
+    );
+  });
+});

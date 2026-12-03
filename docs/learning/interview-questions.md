@@ -249,4 +249,11 @@ Tip: a strong answer has **what**, **why**, and **a trade-off**.
 114.  **Where should tokens live in a web app?** On the server (encrypted cookie or server-side
       session). The app should never see the password; that stays with the identity provider.
 
+115.  **How do you red-team an LLM app?** Attack families, automatic grading, a human reads every
+      failure, fix the general cause, then re-test with NEW variants and check for regressions.
+116.  **Why not aim for 100% on a red-team set?** You would overfit to known attacks. Fix general
+      causes, add layers, and document low-impact residual risks with reasons.
+117.  **What do security headers add?** CSP limits where scripts and data can come from and go to;
+      frame-ancestors/X-Frame-Options stop clickjacking; nosniff stops type guessing.
+
 <!-- New questions are added here as each task is built (RAG, agent, evals, security, deployment, monitoring). -->

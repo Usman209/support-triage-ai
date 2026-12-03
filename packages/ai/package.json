@@ -16,7 +16,8 @@
     "eval:chat": "tsx scripts/eval-chat.ts",
     "eval:triage": "tsx scripts/eval-triage.ts",
     "eval:report": "tsx scripts/eval-report.ts",
-    "test": "tsx --test \"src/**/*.test.ts\""
+    "test": "tsx --test \"src/**/*.test.ts\"",
+    "eval:red-team": "tsx scripts/eval-chat.ts --dataset redteam --gate"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.9.0",

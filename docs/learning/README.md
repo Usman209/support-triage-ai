@@ -16,34 +16,35 @@ Read the steps in order. Each step file has the same sections:
 
 ## Steps
 
-| #   | Step                                                                             | Status  |
-| --- | -------------------------------------------------------------------------------- | ------- |
-| 00  | [Project skeleton (monorepo, TypeScript, lint)](00-project-skeleton.md)          | Done    |
-| 01  | [Configuration and secrets (.env + Zod)](01-configuration-and-env.md)            | Done    |
-| 02  | [Local infrastructure: Docker, Postgres, MinIO](02-docker-postgres-minio.md)     | Done    |
-| 03  | [Observability: Langfuse Cloud vs self-hosted](03-observability-langfuse.md)     | Done    |
-| 04  | [Starter app: API + web shell](04-starter-app.md)                                | Done    |
-| 05  | [Task 1: Discovery brief](05-discovery-brief.md)                                 | Draft   |
-| 06  | [Task 3.1: RAG database tables (pgvector)](06-rag-database-schema.md)            | Done    |
-| 07  | [Task 3.2: LLM providers (chat + embeddings)](07-llm-providers.md)               | Done    |
-| 08  | [Task 3.3: Ingestion (chunk, embed, store)](08-rag-ingestion.md)                 | Done    |
-| 09  | [Task 3.4: Retrieval + /chat API with citations](09-rag-chat-api.md)             | Done    |
-| 10  | [Task 3.5: Chat UI](10-chat-ui.md)                                               | Done    |
-| 11  | [Task 3.6: Langfuse tracing](11-langfuse-tracing.md)                             | Done    |
-| 12  | [Task 4.1: Agent data model (tickets, approvals, audit)](12-agent-data-model.md) | Done    |
-| 13  | [Task 4.2: Load tickets without PII](13-load-tickets.md)                         | Done    |
-| 14  | [Task 4.3: Triage agent](14-triage-agent.md)                                     | Done    |
-| 15  | [Tasks 4.4 + 4.5: Approvals API and page](15-approvals.md)                       | Done    |
-| 16  | [Task 7.1: Labelled eval datasets](16-eval-datasets.md)                          | Done    |
-| 17  | [Task 7.2: Chat eval runner](17-eval-chat.md)                                    | Done    |
-| 18  | [Task 7.3: Triage eval runner](18-eval-triage.md)                                | Done    |
-| 19  | [Task 7.4: Eval gates, CI and promptfoo](19-eval-gates-ci.md)                    | Done    |
-| 20  | [Task 7.5: Eval report and free-tier limits](20-eval-report.md)                  | Done    |
-| 21  | [Task 8.1: Security overview and PII redaction](21-security-pii.md)              | Done    |
-| 22  | [Task 8.2: Prompt-injection defence](22-security-injection.md)                   | Done    |
-| 23  | [Task 8.3: Rate limit and daily token budget](23-security-rate-limit.md)         | Done    |
-| 24  | [Task 8.4: Login with Keycloak (OIDC) and roles](24-security-login.md)           | Done    |
-| 25+ | Task 8.5 red-teaming (next), 9 deploy, 10 monitoring                             | Planned |
+| #   | Step                                                                              | Status  |
+| --- | --------------------------------------------------------------------------------- | ------- |
+| 00  | [Project skeleton (monorepo, TypeScript, lint)](00-project-skeleton.md)           | Done    |
+| 01  | [Configuration and secrets (.env + Zod)](01-configuration-and-env.md)             | Done    |
+| 02  | [Local infrastructure: Docker, Postgres, MinIO](02-docker-postgres-minio.md)      | Done    |
+| 03  | [Observability: Langfuse Cloud vs self-hosted](03-observability-langfuse.md)      | Done    |
+| 04  | [Starter app: API + web shell](04-starter-app.md)                                 | Done    |
+| 05  | [Task 1: Discovery brief](05-discovery-brief.md)                                  | Draft   |
+| 06  | [Task 3.1: RAG database tables (pgvector)](06-rag-database-schema.md)             | Done    |
+| 07  | [Task 3.2: LLM providers (chat + embeddings)](07-llm-providers.md)                | Done    |
+| 08  | [Task 3.3: Ingestion (chunk, embed, store)](08-rag-ingestion.md)                  | Done    |
+| 09  | [Task 3.4: Retrieval + /chat API with citations](09-rag-chat-api.md)              | Done    |
+| 10  | [Task 3.5: Chat UI](10-chat-ui.md)                                                | Done    |
+| 11  | [Task 3.6: Langfuse tracing](11-langfuse-tracing.md)                              | Done    |
+| 12  | [Task 4.1: Agent data model (tickets, approvals, audit)](12-agent-data-model.md)  | Done    |
+| 13  | [Task 4.2: Load tickets without PII](13-load-tickets.md)                          | Done    |
+| 14  | [Task 4.3: Triage agent](14-triage-agent.md)                                      | Done    |
+| 15  | [Tasks 4.4 + 4.5: Approvals API and page](15-approvals.md)                        | Done    |
+| 16  | [Task 7.1: Labelled eval datasets](16-eval-datasets.md)                           | Done    |
+| 17  | [Task 7.2: Chat eval runner](17-eval-chat.md)                                     | Done    |
+| 18  | [Task 7.3: Triage eval runner](18-eval-triage.md)                                 | Done    |
+| 19  | [Task 7.4: Eval gates, CI and promptfoo](19-eval-gates-ci.md)                     | Done    |
+| 20  | [Task 7.5: Eval report and free-tier limits](20-eval-report.md)                   | Done    |
+| 21  | [Task 8.1: Security overview and PII redaction](21-security-pii.md)               | Done    |
+| 22  | [Task 8.2: Prompt-injection defence](22-security-injection.md)                    | Done    |
+| 23  | [Task 8.3: Rate limit and daily token budget](23-security-rate-limit.md)          | Done    |
+| 24  | [Task 8.4: Login with Keycloak (OIDC) and roles](24-security-login.md)            | Done    |
+| 25  | [Task 8.5: Red-teaming, security headers, Task 8 summary](25-security-redteam.md) | Done    |
+| 26+ | Task 9 deploy (next), 10 monitoring                                               | Planned |
 
 **Visual version:** open [docs/visual/index.html](../visual/index.html) in a browser for diagrams of
 each step (see the picture first, then read the text here).
