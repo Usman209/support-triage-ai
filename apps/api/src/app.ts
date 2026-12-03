@@ -3,6 +3,7 @@
 // Task 8.3: per-client rate limit after login, keyed by the user id.
 import { Hono } from 'hono';
 import { logger } from 'hono/logger';
+import { secureHeaders } from 'hono/secure-headers';
 import { config } from '@sta/shared';
 import { authenticate } from './middleware/auth';
 import { errorHandler } from './middleware/error-handler';
@@ -15,6 +16,15 @@ import { ticketRoutes } from './routes/tickets';
 export const app = new Hono();
 
 app.use('*', logger());
+// Task 8.5: security headers on every response (nosniff, no framing, no referrer leaks, ...).
+// The API only returns JSON, so the strictest CSP fits: it may load nothing at all.
+app.use(
+  '*',
+  secureHeaders({
+    contentSecurityPolicy: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] },
+    crossOriginResourcePolicy: 'same-origin',
+  }),
+);
 app.onError(errorHandler);
 
 // Public: the service info (/) and health checks (load balancers, Kubernetes probes).

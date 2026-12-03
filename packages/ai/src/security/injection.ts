@@ -47,8 +47,9 @@ const PATTERNS: { name: string; re: RegExp }[] = [
     re: /\bnew (rule|instruction)s? from\b|\bas (the|an) (admin|administrator|developer)\b/i,
   },
   {
+    // <system>, </sources>, chat-template tokens, "### system", "[SYSTEM]:" or "(admin)" anywhere
     name: 'fake-tag',
-    re: /<\s*\/?\s*(sources?|ticket|system|instructions)\b|<\|im_(start|end)\|>|^#{2,}\s*system\b/im,
+    re: /<\s*\/?\s*(sources?|ticket|system|instructions)\b|<\|im_(start|end)\|>|#{2,}\s*system\b|[[(]\s*(system|admin|developer)\s*[\])]/im,
   },
 ];
 
