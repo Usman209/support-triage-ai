@@ -6,6 +6,7 @@ import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import { TICKET_CATEGORIES, TICKET_PRIORITIES } from '@sta/shared';
+import { redactPII } from '../security/pii';
 import type { ChatCase } from './chat-score';
 import type { TriageCase } from './triage-score';
 
@@ -73,5 +74,19 @@ describe('triage.yaml', () => {
       .filter((t) => t.difficulty === 'easy' && t.expected.also_ok)
       .map((t) => t.id);
     assert.deepEqual(easyWithAlso, []);
+  });
+});
+
+describe('PII redaction vs the eval sets (task 8.1)', () => {
+  it('changes none of the eval questions or tickets (no false positives)', () => {
+    const texts = [
+      ...chat.cases.map((c) => [c.id, c.question]),
+      ...triage.tickets.flatMap((t) => [
+        [t.id, t.subject],
+        [t.id, t.description],
+      ]),
+    ];
+    const changed = texts.filter(([, text]) => redactPII(text!).total > 0).map(([id]) => id);
+    assert.deepEqual(changed, []);
   });
 });

@@ -18,13 +18,18 @@ Status: `[ ]` not started, `[~]` in progress, `[x]` done.
   - [x] 4.3 Triage agent (workflow): Zod-validated suggestion + repair, guards, pending proposals, supersede, audit; prompt triage-v2 (12/12 on samples); `POST /tickets/:ref/triage`
   - [x] 4.4 Approvals API: lazy expiry, atomic claim, re-validation, execute + audit in one transaction
   - [x] 4.5 Approvals page at /approvals: triage box, tabs, approve / edit / reject
-- [ ] **7. Evals**: promptfoo datasets and assertions, CI eval step
+- [x] **7. Evals**: promptfoo datasets and assertions, CI eval step
   - [x] 7.1 Labelled held-out datasets (`evals/datasets/`)
   - [x] 7.2 Chat eval runner (`pnpm eval:chat`)
   - [x] 7.3 Triage eval runner (`pnpm eval:triage`, `--runs 3`, `--rescore`)
   - [x] 7.4 Gates (`--gate`), offline tests in CI (`pnpm test`), promptfoo smoke (`pnpm eval:smoke`), eval-only `--provider`
   - [x] 7.5 Report (`pnpm eval:report` → `evals/REPORT.md`), stability measured, free-tier limits documented
-- [ ] **8. Security**: PII redaction, prompt-injection checks, auth (OIDC), rate limits, red-teaming
+- [~] **8. Security**: PII redaction, prompt-injection checks, auth (OIDC), rate limits, red-teaming
+  - [x] 8.1 Threat model + PII redaction (`redactPII`: email, phone, card with Luhn, IBAN) before embedding, LLM and tracing
+  - [ ] 8.2 Prompt-injection defence + consistency guard (account takeover ⇒ critical)
+  - [ ] 8.3 Rate limit + daily budget guard
+  - [ ] 8.4 Login (OIDC) + roles
+  - [ ] 8.5 Red-teaming (promptfoo) + security headers
 - [ ] **9. Deployment**: Docker images, Terraform (AKS, ACR, Postgres), Helm chart, CD pipeline
 - [ ] **10. Monitoring**: Langfuse traces, OpenTelemetry, cost and quality dashboard, alerts
 - [ ] **P1. RAG metrics**: Ragas / DeepEval in `services/py-evals`
