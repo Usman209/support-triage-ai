@@ -14,7 +14,7 @@
 # difficulty                               easy = the rubric decides it; hard = needs judgement
 # reviewed                                 false until a human has checked the label (README.md)
 version: 1
-reviewed: false
+reviewed: true
 tickets:
   # ------------------------------------------------------------ billing_inquiry (8)
   - id: EVAL-T001
