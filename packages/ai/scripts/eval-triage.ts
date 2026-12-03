@@ -10,11 +10,16 @@
 //        pnpm eval:triage --rescore <a.json> [b.json]  score saved answers again (no LLM calls),
 //                                                  e.g. after fixing a label in triage.yaml;
 //                                                  several files are merged as runs 1, 2, ...
+//        pnpm eval:triage --gate                   exit code 1 if a gate fails (src/evals/gates.ts)
+//        pnpm eval:triage --provider anthropic     this run only uses Claude Haiku (scripts/eval-env.ts)
+// Must be the first import: applies --provider / --model before config is loaded.
+import './eval-env';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import { closeDb } from '@sta/db';
 import { suggestTriage, triageQuery, warmQueryCache } from '../src/index';
+import { checkTriageGates, printGates } from '../src/evals/gates';
 import { TRIAGE_PROMPT_VERSION } from '../src/prompts/triage.prompt';
 import {
   confusion,
@@ -48,7 +53,7 @@ function parseArgs(argv: string[]) {
   if (rescore && rescore.length === 0)
     throw new Error('--rescore needs one or more results .json files');
   const only = argv.filter((a) => a.startsWith('EVAL-'));
-  return { runs, rescore, only };
+  return { runs, rescore, only, gate: argv.includes('--gate') };
 }
 
 /** Run the real triage logic on every ticket, `runs` times. */
@@ -169,7 +174,7 @@ function report(cases: TriageCase[], answers: SavedAnswer[]) {
 }
 
 async function main() {
-  const { runs, rescore, only } = parseArgs(process.argv.slice(2));
+  const { runs, rescore, only, gate } = parseArgs(process.argv.slice(2));
   const dataset = parse(readFileSync(DATASET, 'utf8')) as {
     version: number;
     reviewed: boolean;
@@ -193,7 +198,8 @@ async function main() {
     console.log(
       `re-scoring ${merged.length} saved answers from ${rescore.length} file(s), ${offset} run(s)`,
     );
-    report(cases, merged);
+    const rescored = report(cases, merged);
+    if (gate && !printGates(checkTriageGates(rescored.summary))) process.exitCode = 1;
     return;
   }
 
@@ -219,6 +225,7 @@ STOPPED EARLY (${meta.stoppedEarly}); partial results below`);
         runs,
         ...meta,
         summary: result.summary,
+        gates: checkTriageGates(result.summary),
         stability: result.stability,
         answers,
       },
@@ -227,6 +234,8 @@ STOPPED EARLY (${meta.stoppedEarly}); partial results below`);
     ),
   );
   console.log(`saved ${file}`);
+
+  if (gate && !printGates(checkTriageGates(result.summary))) process.exitCode = 1;
 }
 
 main()

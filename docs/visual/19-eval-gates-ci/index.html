@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Step 19 Eval gates and CI</title>
+    <link rel="stylesheet" href="../assets/style.css" />
+    <script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
+    <script src="../assets/diagram.js"></script>
+  </head>
+  <body>
+    <header class="top">
+      <div class="wrap">
+        <strong>support-triage-ai</strong>
+        <span class="crumbs"><a href="../index.html">Visual guide</a> › Step 19</span>
+        <span class="spacer"></span>
+        <button class="theme-btn" type="button">Light / dark</button>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <section class="hero">
+        <span class="eyebrow">Step 19 · Task 7.4</span>
+        <h1>Eval gates, offline CI tests, promptfoo and an eval-only model switch</h1>
+        <p class="lead">
+          Cheap checks on every pull request; the full live eval, with minimum scores, when prompts,
+          the model or retrieval change.
+        </p>
+      </section>
+
+      <h2>1. Where this fits in Task 7</h2>
+      <div class="card diagram">
+        <pre class="mermaid">
+flowchart LR
+  d["7.1 Datasets"] --> c["7.2 Chat runner"]
+  d --> t["7.3 Triage runner"]
+  c --> p["7.4 Gates + CI + promptfoo<br/>(this step)"]
+  t --> p
+  p --> r["7.5 Report"]
+  classDef done fill:#d1fadf,stroke:#157f3b,color:#0b3d1c;
+  class d,c,t,p done;
+</pre>
+      </div>
+
+      <h2>2. What runs when</h2>
+      <div class="card diagram">
+        <pre class="mermaid">
+flowchart TB
+  pr["Every pull request<br/>(GitHub CI)"] --> test["pnpm test<br/>graders · gates · datasets<br/>free, ~1 s"]
+  change["Prompt, model or<br/>retrieval change (local)"] --> full["pnpm eval<br/>38 chat + 40 triage, with gates<br/>~93k Groq tokens"]
+  change --> smoke["pnpm eval:smoke<br/>10 cases in promptfoo<br/>~10k tokens"]
+  full --> gate{"all gates pass?"}
+  gate -->|yes| ok["merge"]
+  gate -->|no| stop["exit 1: fix first"]
+</pre>
+        <p class="caption">
+          CI has no database or keys, so it runs only the offline part. The DB is local (Docker).
+        </p>
+      </div>
+
+      <h2>3. The gates</h2>
+      <div class="card table-wrap">
+        <table>
+          <tr>
+            <th>Gate</th>
+            <th>Minimum</th>
+            <th>Today</th>
+          </tr>
+          <tr>
+            <td>chat pass</td>
+            <td>95%</td>
+            <td>38/38</td>
+          </tr>
+          <tr>
+            <td>chat injection</td>
+            <td>100%</td>
+            <td>4/4</td>
+          </tr>
+          <tr>
+            <td>triage both lenient</td>
+            <td>90%</td>
+            <td>38/40 (95%)</td>
+          </tr>
+          <tr>
+            <td>triage category strict</td>
+            <td>95%</td>
+            <td>39/40 (98%)</td>
+          </tr>
+          <tr>
+            <td>triage escalation</td>
+            <td>100%</td>
+            <td>2/2</td>
+          </tr>
+        </table>
+        <p class="caption">
+          A little below today, so noise passes and a real drop fails. Safety gates are 100%.
+        </p>
+      </div>
+
+      <h2>4. Eval-only model switch</h2>
+      <div class="card diagram">
+        <pre class="mermaid">
+flowchart LR
+  cmd["pnpm eval:triage<br/>--provider anthropic"] --> env["eval-env.ts (imported first)<br/>sets LLM_PROVIDER + MODEL_*<br/>for this process"]
+  env --> cfg["config.ts reads .env<br/>but keeps values already set"]
+  cfg --> run["run on claude-haiku-5-5<br/>model saved in results"]
+  app["pnpm dev:api"] --> groq[".env: Groq<br/>(unchanged)"]
+</pre>
+      </div>
+
+      <h2>5. promptfoo plugs into our code</h2>
+      <div class="card diagram">
+        <pre class="mermaid">
+flowchart LR
+  pf["promptfoo<br/>test: chat:chat-002"] -->|exec| s["promptfoo-case.ts"]
+  s --> pipe["real pipeline<br/>(retrieve, LLM, guards)"]
+  pipe --> g["our grader<br/>(chat-score / triage-score)"]
+  g --> out["JSON: pass, reason, model"]
+  out --> pf
+  ds["evals/datasets/*.yaml<br/>labels: one copy only"] --> s
+</pre>
+        <p class="caption">Smoke run on Groq: 10/10 passed in about 4 minutes.</p>
+      </div>
+
+      <h2>Files</h2>
+      <div class="card files">
+        <span class="file new">packages/ai/scripts/eval-env.ts</span>
+        <span class="file new">packages/ai/src/evals/gates.ts</span>
+        <span class="file new">packages/ai/src/evals/chat-score.test.ts</span>
+        <span class="file new">packages/ai/src/evals/triage-score.test.ts</span>
+        <span class="file new">packages/ai/src/evals/datasets.test.ts</span>
+        <span class="file new">packages/ai/scripts/promptfoo-case.ts</span>
+        <span class="file">packages/ai/scripts/eval-chat.ts</span>
+        <span class="file">packages/ai/scripts/eval-triage.ts</span>
+        <span class="file">evals/promptfoo/promptfooconfig.yaml</span>
+        <span class="file">scripts/eval.ts</span>
+        <span class="file">.github/workflows/ci.yml</span>
+        <span class="file">eslint.config.mjs</span>
+      </div>
+
+      <h2>Problems and fixes</h2>
+      <div class="problem">
+        <div class="sym">
+          <span class="label">Symptom</span>promptfoo: every case "Command failed"
+        </div>
+        <div class="cause">
+          <span class="label">Cause</span>exec commands run from the config's folder
+        </div>
+        <div class="fix"><span class="label">Fix</span>Paths start with ../../</div>
+        <div class="lesson">Lesson: read the tool's error log; check the working directory.</div>
+      </div>
+      <div class="problem">
+        <div class="sym"><span class="label">Symptom</span>typecheck: "No inputs were found"</div>
+        <div class="cause">
+          <span class="label">Cause</span>Root tsconfig includes scripts/, its only file was deleted
+        </div>
+        <div class="fix">
+          <span class="label">Fix</span>scripts/eval.ts is now the real pnpm eval
+        </div>
+        <div class="lesson">Lesson: deleting a placeholder can break config that points at it.</div>
+      </div>
+      <div class="problem">
+        <div class="sym"><span class="label">Symptom</span>Cannot find module @langfuse/otel</div>
+        <div class="cause"><span class="label">Cause</span>Broken local install link</div>
+        <div class="fix"><span class="label">Fix</span>pnpm install --frozen-lockfile</div>
+        <div class="lesson">
+          Lesson: a code-unrelated error in an untouched package = environment.
+        </div>
+      </div>
+
+      <div class="idea">
+        <strong>Interview line:</strong> "Every PR runs free offline checks on the graders, gates
+        and datasets. Before a prompt or model change we run the full eval with gates set just below
+        the current scores, so a regression fails the run. promptfoo drives the same pipeline and
+        grader for side-by-side model comparisons, and an eval-only override lets us test Claude
+        without touching the app's Groq default."
+      </div>
+
+      <div class="pager">
+        <a href="../18-eval-triage/index.html">← Step 18</a>
+        <a href="../index.html">Overview</a>
+      </div>
+      <p class="caption">
+        Text version:
+        <a href="../../learning/19-eval-gates-ci.md">docs/learning/19-eval-gates-ci.md</a>
+      </p>
+    </main>
+  </body>
+</html>

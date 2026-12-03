@@ -14,7 +14,8 @@
     "triage": "tsx scripts/triage.ts",
     "triage:check": "tsx scripts/triage-check.ts",
     "eval:chat": "tsx scripts/eval-chat.ts",
-    "eval:triage": "tsx scripts/eval-triage.ts"
+    "eval:triage": "tsx scripts/eval-triage.ts",
+    "test": "tsx --test \"src/**/*.test.ts\""
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.9.0",

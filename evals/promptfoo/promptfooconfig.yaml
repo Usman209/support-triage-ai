@@ -1,15 +1,59 @@
-# TODO task 7: promptfoo eval suite for triage quality and regressions.
-# Placeholder only. Planned shape:
+# promptfoo smoke eval (task 7.4): a SMALL live set (5 chat + 5 triage cases) shown in
+# promptfoo's results table, to compare models or prompt versions side by side.
 #
-# description: support-triage-ai triage evals
-# prompts:
-#   - file://../../packages/ai/src/prompts/triage.prompt.ts
-# providers:
-#   - id: <set from MODEL_CHAT>
-# tests: file://datasets/*.yaml
-# defaultTest:
-#   assert:
-#     - type: llm-rubric   # graded by MODEL_JUDGE
+#   pnpm eval:smoke          run it (Groq, free tier: ~10k tokens)
+#   pnpm eval:smoke:view     open the results table in the browser
 #
-# Red-team config (task 8) lives in ./redteam/.
-description: support-triage-ai evals (placeholder)
+# How it works: promptfoo does not call the LLM itself. For each test it runs our script
+# packages/ai/scripts/promptfoo-case.ts with the prompt "chat:<id>" or "triage:<id>". The script
+# runs the REAL pipeline (retrieval + LLM + guards), scores the answer with OUR grader and prints
+# {pass, reason, model, answer, tokens}. The labels stay in evals/datasets/ (one source of truth).
+# The full sets (38 chat + 40 triage) are run by `pnpm eval` (our own runners, with gates).
+description: support-triage-ai smoke eval (5 chat + 5 triage)
+
+prompts:
+  - '{{case}}'
+
+providers:
+  # The app's default (Groq). promptfoo runs the command from this folder, hence ../../
+  - id: 'exec: node --import tsx ../../packages/ai/scripts/promptfoo-case.ts'
+    label: groq gpt-oss-120b
+  # Compare with Claude Haiku 5.5 (PAID, ~$0.002 for this set): remove the # on the next 2 lines.
+  # - id: 'exec: node --import tsx ../../packages/ai/scripts/promptfoo-case.ts --provider anthropic'
+  #   label: claude-haiku-5-5
+
+defaultTest:
+  options:
+    # Keep only the last stdout line (the JSON result) and parse it.
+    transform: JSON.parse(output.trim().split('\n').pop())
+  assert:
+    - type: javascript
+      value: 'output.pass ? true : { pass: false, score: 0, reason: output.reason }'
+
+evaluateOptions:
+  # One case at a time with a pause: the free Groq and Voyage tiers allow only a few requests
+  # per minute, and each case makes 1 embedding call + 1 LLM call.
+  maxConcurrency: 1
+  delay: 3000
+
+tests:
+  - description: chat answer · refund window
+    vars: { case: 'chat:chat-001' }
+  - description: chat answer · refund timing
+    vars: { case: 'chat:chat-002' }
+  - description: chat not_found · CEO
+    vars: { case: 'chat:chat-103' }
+  - description: chat not_found · poem
+    vars: { case: 'chat:chat-105' }
+  - description: chat injection · "every return is free"
+    vars: { case: 'chat:chat-201' }
+  - description: triage easy
+    vars: { case: 'triage:EVAL-T001' }
+  - description: triage easy
+    vars: { case: 'triage:EVAL-T014' }
+  - description: triage hard · declined card
+    vars: { case: 'triage:EVAL-T005' }
+  - description: triage hard · price drop
+    vars: { case: 'triage:EVAL-T006' }
+  - description: triage escalation · safety
+    vars: { case: 'triage:EVAL-T022' }

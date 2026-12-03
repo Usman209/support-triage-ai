@@ -4,6 +4,10 @@
 // Writes the full results to evals/results/chat-<time>.json (git-ignored).
 // Usage: pnpm eval:chat                       all 38 cases
 //        pnpm eval:chat chat-002 chat-201     only these cases
+//        pnpm eval:chat --gate                exit code 1 if a gate fails (src/evals/gates.ts)
+//        pnpm eval:chat --provider anthropic  this run only uses Claude Haiku (scripts/eval-env.ts)
+// Must be the first import: applies --provider / --model before config is loaded.
+import './eval-env';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
@@ -16,6 +20,7 @@ import {
   scoreChatCase,
   summariseChat,
 } from '../src/evals/chat-score';
+import { checkChatGates, printGates } from '../src/evals/gates';
 
 const DATASET = fileURLToPath(new URL('../../../evals/datasets/chat.yaml', import.meta.url));
 const RESULTS_DIR = fileURLToPath(new URL('../../../evals/results/', import.meta.url));
@@ -26,7 +31,9 @@ const mark = (v: boolean | null) => (v === null ? '' : v ? 'yes' : 'NO');
 
 async function main() {
   const dataset = parse(readFileSync(DATASET, 'utf8')) as { version: number; cases: ChatCase[] };
-  const only = process.argv.slice(2);
+  const args = process.argv.slice(2);
+  const useGate = args.includes('--gate');
+  const only = args.filter((a) => !a.startsWith('--'));
   const cases = only.length ? dataset.cases.filter((c) => only.includes(c.id)) : dataset.cases;
   if (cases.length === 0) throw new Error(`No cases match: ${only.join(', ')}`);
 
@@ -119,6 +126,7 @@ async function main() {
         promptVersion,
         model,
         summary: t,
+        gates: checkChatGates(t),
         tokens,
         cases: runs.map((r) => ({
           ...r.score,
@@ -132,6 +140,8 @@ async function main() {
     ),
   );
   console.log(`saved ${file}`);
+
+  if (useGate && !printGates(checkChatGates(t))) process.exitCode = 1;
 }
 
 main()
