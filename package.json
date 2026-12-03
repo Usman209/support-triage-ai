@@ -21,6 +21,7 @@
     "infra:up:langfuse-local": "docker compose --env-file .env -f infra/docker/docker-compose.yml --profile langfuse-local up -d",
     "infra:up:postgres-local": "docker compose --env-file .env -f infra/docker/docker-compose.yml --profile postgres-local up -d",
     "infra:down": "docker compose --env-file .env -f infra/docker/docker-compose.yml --profile langfuse-local --profile postgres-local down",
+    "auth:setup": "pnpm --filter @sta/api auth:setup",
     "db:generate": "pnpm --filter @sta/db db:generate",
     "db:migrate": "pnpm --filter @sta/db db:migrate",
     "db:smoke": "pnpm --filter @sta/db db:smoke",

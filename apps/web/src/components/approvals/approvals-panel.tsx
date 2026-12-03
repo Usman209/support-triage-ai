@@ -29,7 +29,6 @@ const TYPE_LABEL: Record<ApprovalItem['type'], string> = {
   escalate: 'Escalate',
 };
 
-const REVIEWER_KEY = 'sta-reviewer';
 const pretty = (v: unknown) => String(v ?? 'not set').replace(/_/g, ' ');
 
 function relative(iso: string | null): string {
@@ -141,11 +140,11 @@ function PayloadView({
 
 function ActionRow({
   item,
-  reviewer,
+  canDecide,
   onDone,
 }: {
   item: ApprovalItem;
-  reviewer: string;
+  canDecide: boolean;
   onDone: (message: string) => void;
 }) {
   const [mode, setMode] = useState<'view' | 'edit' | 'reject'>('view');
@@ -161,7 +160,8 @@ function ActionRow({
     try {
       await call(`/api/approvals/${item.id}/${decision}`, {
         method: 'POST',
-        body: JSON.stringify({ reviewer, note: note || undefined, payload }),
+        // No reviewer name: the API takes it from the signed-in user's token (task 8.4).
+        body: JSON.stringify({ note: note || undefined, payload }),
       });
       onDone(
         `${TYPE_LABEL[item.type]}: ${decision === 'approve' ? 'approved and executed' : 'rejected'}`,
@@ -196,7 +196,10 @@ function ActionRow({
       )}
       {error && <p className="error-text small">{error}</p>}
 
-      {pending && mode === 'view' && (
+      {pending && !canDecide && (
+        <p className="muted small">Read-only: approving needs the agent role.</p>
+      )}
+      {pending && canDecide && mode === 'view' && (
         <div className="action-buttons">
           <button className="btn approve" disabled={busy} onClick={() => void decide('approve')}>
             Approve
@@ -250,24 +253,14 @@ function ActionRow({
   );
 }
 
-export function ApprovalsPanel() {
+export function ApprovalsPanel({ username, canDecide }: { username: string; canDecide: boolean }) {
   const [tab, setTab] = useState<ActionStatus | 'all'>('pending');
   const [data, setData] = useState<ApprovalsListResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
-  const [reviewer, setReviewer] = useState('agent-1');
   const [ticketRef, setTicketRef] = useState('SAMPLE-003');
   const [triaging, setTriaging] = useState(false);
-
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(REVIEWER_KEY);
-      if (saved) setReviewer(saved);
-    } catch {
-      /* storage blocked: keep the default name */
-    }
-  }, []);
 
   const load = useCallback(async (status: ActionStatus | 'all') => {
     setLoading(true);
@@ -295,15 +288,6 @@ export function ApprovalsPanel() {
     }
     return [...map.values()];
   }, [data]);
-
-  function saveReviewer(name: string) {
-    setReviewer(name);
-    try {
-      localStorage.setItem(REVIEWER_KEY, name);
-    } catch {
-      /* ignore */
-    }
-  }
 
   async function runTriage() {
     if (!ticketRef.trim()) return;
@@ -339,26 +323,30 @@ export function ApprovalsPanel() {
             to the customer from here.
           </p>
         </div>
-        <label className="reviewer">
+        <div className="reviewer">
           <span className="muted small">Reviewing as</span>
-          <input value={reviewer} onChange={(e) => saveReviewer(e.target.value)} maxLength={80} />
-        </label>
+          <strong>{username}</strong>
+          {!canDecide && <span className="muted small">(read-only)</span>}
+        </div>
       </header>
 
-      <div className="card triage-box">
-        <strong>Triage a ticket</strong>
-        <input
-          value={ticketRef}
-          onChange={(e) => setTicketRef(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && void runTriage()}
-          placeholder="Ticket id, e.g. SAMPLE-003 or 42"
-          disabled={triaging}
-        />
-        <button className="btn approve" disabled={triaging} onClick={() => void runTriage()}>
-          {triaging ? 'Triaging… (~5 s)' : 'Run triage'}
-        </button>
-        <span className="muted small">Try SAMPLE-001 … SAMPLE-012, or a dataset id like 42.</span>
-      </div>
+      {/* Only agents may start the triage agent (the API checks it too). */}
+      {canDecide && (
+        <div className="card triage-box">
+          <strong>Triage a ticket</strong>
+          <input
+            value={ticketRef}
+            onChange={(e) => setTicketRef(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && void runTriage()}
+            placeholder="Ticket id, e.g. SAMPLE-003 or 42"
+            disabled={triaging}
+          />
+          <button className="btn approve" disabled={triaging} onClick={() => void runTriage()}>
+            {triaging ? 'Triaging… (~5 s)' : 'Run triage'}
+          </button>
+          <span className="muted small">Try SAMPLE-001 … SAMPLE-012, or a dataset id like 42.</span>
+        </div>
+      )}
 
       {flash && <div className="flash">{flash}</div>}
       {error && <div className="flash error-flash">{error}</div>}
@@ -418,7 +406,7 @@ export function ApprovalsPanel() {
                 <ActionRow
                   key={item.id}
                   item={item}
-                  reviewer={reviewer}
+                  canDecide={canDecide}
                   onDone={(msg) => {
                     setFlash(msg);
                     void load(tab);

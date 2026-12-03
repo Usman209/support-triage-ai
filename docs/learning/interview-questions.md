@@ -240,4 +240,13 @@ Tip: a strong answer has **what**, **why**, and **a trade-off**.
 110.  **What breaks with an in-memory limiter on Kubernetes?** Each replica counts on its own, so
       the real limit is N × the setting; use a shared store such as Redis.
 
+111.  **How does your API know who the user is?** It verifies the OIDC access token itself:
+      signature with the identity provider's public keys (JWKS), issuer, expiry and client (azp),
+      then reads the roles.
+112.  **401 or 403?** 401 = no valid token (we don't know you); 403 = known user without the role.
+113.  **Why not trust a "reviewer" field from the client?** The body can say anything; the signed
+      token can't be changed. Audit logs must use the verified identity.
+114.  **Where should tokens live in a web app?** On the server (encrypted cookie or server-side
+      session). The app should never see the password; that stays with the identity provider.
+
 <!-- New questions are added here as each task is built (RAG, agent, evals, security, deployment, monitoring). -->

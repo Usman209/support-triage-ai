@@ -62,6 +62,32 @@ a {
   margin-right: auto;
 }
 
+/* Signed-in user and the sign-out button (task 8.4) */
+.nav-user {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  padding-left: 1rem;
+  border-left: 1px solid var(--border);
+}
+
+.nav-user form {
+  margin: 0;
+}
+
+.link-button {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+
+.link-button:hover {
+  text-decoration: underline;
+}
+
 main {
   max-width: 880px;
   margin: 0 auto;

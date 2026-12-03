@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Step 24 Login with Keycloak</title>
+    <link rel="stylesheet" href="../assets/style.css" />
+    <script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
+    <script src="../assets/diagram.js"></script>
+  </head>
+  <body>
+    <header class="top">
+      <div class="wrap">
+        <strong>support-triage-ai</strong>
+        <span class="crumbs"><a href="../index.html">Visual guide</a> › Step 24</span>
+        <span class="spacer"></span>
+        <button class="theme-btn" type="button">Light / dark</button>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <section class="hero">
+        <span class="eyebrow">Step 24 · Task 8.4</span>
+        <h1>Login with Keycloak (OIDC) and roles</h1>
+        <p class="lead">
+          Everyone signs in through Keycloak. The API checks the token on every request; agents may
+          triage and approve, viewers may only look.
+        </p>
+      </section>
+
+      <h2>1. The login flow</h2>
+      <div class="card diagram">
+        <pre class="mermaid">
+sequenceDiagram
+  participant B as Browser
+  participant W as Web (Next.js)
+  participant K as Keycloak
+  participant A as API
+  B->>W: open /approvals
+  W-->>B: not signed in: sign-in page
+  B->>K: login page (password typed HERE only)
+  K-->>B: redirect back with a code
+  B->>W: /api/auth/callback/keycloak?code
+  W->>K: code + client secret
+  K-->>W: access + refresh token
+  W-->>B: encrypted session cookie
+  B->>W: /api/approvals
+  W->>A: Authorization Bearer token
+  A->>A: check signature (JWKS), issuer, expiry, azp, role
+  A-->>W: 200 / 401 / 403
+</pre>
+        <p class="caption">
+          The app never sees the password; tokens are refreshed quietly every few minutes.
+        </p>
+      </div>
+
+      <h2>2. Who may do what</h2>
+      <div class="card table-wrap">
+        <table>
+          <tr>
+            <th>Route</th>
+            <th>viewer</th>
+            <th>agent</th>
+            <th>no token</th>
+          </tr>
+          <tr>
+            <td>/health, /</td>
+            <td>✓</td>
+            <td>✓</td>
+            <td>✓</td>
+          </tr>
+          <tr>
+            <td>POST /chat, GET /approvals, GET /tickets</td>
+            <td>✓</td>
+            <td>✓</td>
+            <td>401</td>
+          </tr>
+          <tr>
+            <td>POST triage, approve, reject</td>
+            <td>403</td>
+            <td>✓</td>
+            <td>401</td>
+          </tr>
+        </table>
+        <p class="caption">
+          The reviewer in the audit log comes from the token, never from the request body.
+        </p>
+      </div>
+
+      <h2>3. Live end-to-end results</h2>
+      <div class="card table-wrap">
+        <table>
+          <tr>
+            <th>Check</th>
+            <th>Result</th>
+          </tr>
+          <tr>
+            <td>Not signed in</td>
+            <td>page → sign-in, API → 401</td>
+          </tr>
+          <tr>
+            <td>agent1 / viewer1 sign in at Keycloak</td>
+            <td>back on /approvals with their name</td>
+          </tr>
+          <tr>
+            <td>viewer1 approves or triages</td>
+            <td>403</td>
+          </tr>
+          <tr>
+            <td>Token refresh (70 s life for the test)</td>
+            <td>new token after 15 s, still 200</td>
+          </tr>
+          <tr>
+            <td>Sign out</td>
+            <td>Keycloak session ended, API → 401</td>
+          </tr>
+          <tr>
+            <td>Wrong password</td>
+            <td>stays on Keycloak: "Invalid username or password"</td>
+          </tr>
+        </table>
+      </div>
+
+      <h2>Files</h2>
+      <div class="card files">
+        <span class="file new">apps/api/src/middleware/auth.ts</span>
+        <span class="file new">apps/api/src/middleware/auth.test.ts</span>
+        <span class="file new">apps/api/scripts/auth-setup.ts</span>
+        <span class="file new">apps/web/src/auth.ts</span>
+        <span class="file new">apps/web/src/middleware.ts</span>
+        <span class="file new">apps/web/src/app/signout/route.ts</span>
+        <span class="file">infra/docker/docker-compose.yml</span>
+        <span class="file">apps/api/src/routes/*.ts</span>
+        <span class="file">apps/web/src/lib/api-proxy.ts</span>
+        <span class="file">apps/web/src/components/approvals/approvals-panel.tsx</span>
+      </div>
+
+      <h2>Problems and fixes</h2>
+      <div class="problem">
+        <div class="sym">
+          <span class="label">Symptom</span>Reviewer name came from the request body
+        </div>
+        <div class="cause"><span class="label">Cause</span>Built before login existed (4.4)</div>
+        <div class="fix">
+          <span class="label">Fix</span>Reviewer = signed-in user from the token
+        </div>
+        <div class="lesson">Lesson: "who did it" must come from a verified identity.</div>
+      </div>
+      <div class="problem">
+        <div class="sym"><span class="label">Symptom</span>Test login: Keycloak answered 400</div>
+        <div class="cause">
+          <span class="label">Cause</span>Secure cookies; Python requests won't send them over http
+        </div>
+        <div class="fix">
+          <span class="label">Fix</span>Test script treats localhost like a browser does
+        </div>
+        <div class="lesson">Lesson: a failing test can be the tool, not the app; check which.</div>
+      </div>
+
+      <div class="idea">
+        <strong>Interview line:</strong> "Users sign in through Keycloak with OIDC; the web server
+        keeps the tokens in an encrypted cookie and sends the access token to the API. The API
+        verifies signature, issuer, expiry and client itself, enforces roles per route, and takes
+        the reviewer for the audit log from the token, never from the request body."
+      </div>
+
+      <div class="pager">
+        <a href="../23-security-rate-limit/index.html">← Step 23</a>
+        <a href="../index.html">Overview</a>
+      </div>
+      <p class="caption">
+        Text version:
+        <a href="../../learning/24-security-login.md">docs/learning/24-security-login.md</a>
+      </p>
+    </main>
+  </body>
+</html>

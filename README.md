@@ -42,10 +42,15 @@ cp .env.example .env
 # 2. Install dependencies
 pnpm install
 
-# 3. Start local infrastructure (Postgres + MinIO)
+# 3. Start local infrastructure (MinIO + Keycloak login server)
 pnpm infra:up
 #    Optional: self-hosted Langfuse instead of Langfuse Cloud
 #    pnpm infra:up:langfuse-local
+
+# 3b. Create the login realm, roles and test users (agent1, viewer1) from .env (task 8.4)
+pnpm auth:setup
+#    Sign in at http://localhost:3010 with agent1 / AUTH_TEST_AGENT_PASSWORD from .env.
+#    Without Keycloak: set AUTH_REQUIRED=false in .env (local development only).
 
 # 4. Checks
 pnpm lint

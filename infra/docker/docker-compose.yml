@@ -1,7 +1,7 @@
 # Local infrastructure for support-triage-ai.
 # All values come from the root .env. Run from the repo root:
 #   pnpm infra:up      (= docker compose --env-file .env -f infra/docker/docker-compose.yml up -d)
-# Default services: MinIO. The app database is a PostgreSQL installed on the host (DATABASE_URL);
+# Default services: MinIO, Keycloak (login, task 8.4). The app database is a PostgreSQL installed on the host (DATABASE_URL);
 # observability uses Langfuse Cloud.
 # Optional profiles:
 #   pnpm infra:up:postgres-local   Postgres + pgvector in Docker (for machines without a local Postgres;
@@ -111,6 +111,25 @@ services:
       timeout: 5s
       retries: 20
 
+  # --- Keycloak: login server (OIDC), task 8.4 ---
+  # Dev mode (start-dev): HTTP and a built-in file database, fine for local use only.
+  # The realm, client, roles and test users are created by `pnpm auth:setup` (values from .env),
+  # so no password or client secret is ever committed.
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0.7
+    restart: unless-stopped
+    command: ['start-dev']
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USER:?set KEYCLOAK_ADMIN_USER in .env}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?set KEYCLOAK_ADMIN_PASSWORD in .env}
+      # Tokens must say the same issuer the browser and the API use: http://localhost:<port>
+      KC_HOSTNAME: http://localhost:${KEYCLOAK_PORT:-8180}
+      KC_HTTP_PORT: '8080'
+    ports:
+      - '${KEYCLOAK_PORT:-8180}:8080'
+    volumes:
+      - keycloak_data:/opt/keycloak/data
+
   # One-shot setup: buckets, public read policy, app user + scoped policy. Safe to re-run.
   minio-init:
     image: bitnamilegacy/minio:2025.4.22
@@ -184,3 +203,4 @@ volumes:
   clickhouse_data:
   clickhouse_logs:
   minio_data:
+  keycloak_data:

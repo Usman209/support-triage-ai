@@ -5,11 +5,12 @@ import { Hono } from 'hono';
 import { TicketNotFoundError, triageTicket } from '@sta/ai';
 import { agentRuns, desc, eq, getDb, proposedActions, tickets } from '@sta/db';
 import { config } from '@sta/shared';
+import { requireRole } from '../middleware/auth';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const ticketRoutes = new Hono()
-  .get('/:ref', async (c) => {
+  .get('/:ref', requireRole('agent', 'viewer'), async (c) => {
     const ref = c.req.param('ref');
     const db = getDb();
     const [ticket] = await db
@@ -33,7 +34,8 @@ export const ticketRoutes = new Hono()
       .limit(30);
     return c.json({ ticket, runs, actions });
   })
-  .post('/:ref/triage', async (c) => {
+  // Only agents start the triage agent (it costs LLM tokens and creates proposals).
+  .post('/:ref/triage', requireRole('agent'), async (c) => {
     // Feature flag: the agent can be switched off without a deploy.
     if (!config.features.agentEnabled) {
       return c.json(
