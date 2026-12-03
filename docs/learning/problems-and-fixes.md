@@ -184,6 +184,8 @@ New problems are added at the bottom of each step's section as we build.
 | 100 | typecheck: "No inputs were found"          | Root tsconfig includes `scripts/`; file deleted | `scripts/eval.ts` became the real `pnpm eval`                 | Placeholders can be load-bearing                 |
 | 101 | Cannot find module `@langfuse/otel`        | Broken local install link                       | `pnpm install --frozen-lockfile`                              | Error in an untouched package = environment      |
 | 102 | `format:check` fails only locally          | Untracked Postman export files                  | Not committed; CI never sees them                             | Check what CI actually sees                      |
+| 103 | Saved chat files say 36/38, 37/38          | Saved before the grader fix (step 17)           | Report re-scores saved answers with today's grader            | One set of rules for every number                |
+| 104 | Claude test call: "credit balance too low" | API credit is separate from the chat plan       | Stay on Groq; add API credit only if needed                   | Subscription ≠ API billing                       |
 
 ## Debugging habits we used
 

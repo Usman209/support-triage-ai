@@ -1546,15 +1546,15 @@ ${diagram(
 flowchart LR
   d["7.1 Datasets<br/>right answers written down"] --> c["7.2 Chat runner<br/>pnpm eval:chat"]
   d --> t["7.3 Triage runner<br/>pnpm eval:triage"]
-  c --> p["7.4 promptfoo + CI<br/>(next)"]
+  c --> p["7.4 promptfoo + CI<br/>(Part 10)"]
   t --> p
-  p --> r["7.5 Report"]
+  p --> r["7.5 Report<br/>(Part 10)"]
   classDef done fill:#d1fadf,stroke:#157f3b,color:#0b3d1c;
   classDef next fill:#fff3b0,stroke:#c58a00,color:#5c4100;
   class d,c,t done;
-  class p next;
+  class p,r next;
 `,
-  'Green = done. Yellow = next. This part covers the green boxes and prepares the yellow one.',
+  'Green = this part. Yellow = Part 10 (gates, CI, promptfoo, the report).',
 )}
 ${table(
   ['Word', 'Simple meaning'],
@@ -2039,13 +2039,14 @@ ${table(
     ],
   ],
 )}
-<h4>What CI does today</h4>
+<h4>What CI did before 7.4</h4>
 ${snippet({
   file: '.github/workflows/ci.yml',
   start: 'jobs:',
-  end: '#     ANTHROPIC_API_KEY',
-  hl: ['pnpm lint', 'pnpm typecheck', 'TODO task 7'],
-  caption: 'The eval step is still a TODO. 7.4 fills it in.',
+  end: '- run: pnpm typecheck',
+  hl: ['pnpm lint', 'pnpm typecheck'],
+  caption:
+    'Install, lint, format check, typecheck. Section 10.2 shows the eval step 7.4 added after typecheck.',
 })}
 <h4>The problem: live evals in CI are expensive and need a lot</h4>
 ${diagram(
@@ -2237,6 +2238,524 @@ H2(
       ['10', 'Explain the quota lesson (429, partial save, merge runs)', '9.7', '☐'],
       ['11', 'Explain the CI options A–D and which you would pick', '9.8', '☐'],
       ['12', 'Tell me "labels reviewed" (plus any changes); then 7.4 starts', '–', '☐'],
+    ],
+  )}`,
+);
+
+/* ------------------------------------------------------------------ part 10: tasks 7.4 + 7.5 */
+H1(
+  '10',
+  'Evals in practice: gates, CI, promptfoo and the report (Task 7.4 – 7.5)',
+  `
+<p>Part 9 built the evals and ran them by hand. Part 10 makes them part of normal work:
+a <b>gate</b> stops a change that makes quality worse, <b>CI</b> runs the free checks on every pull
+request, <b>promptfoo</b> compares models side by side, and one <b>report</b> page shows where the
+system stands. The last sections answer the question “what can’t we do on free tiers?”</p>
+${diagram(
+  `
+flowchart LR
+  d["7.1 Datasets"] --> c["7.2 Chat runner"]
+  d --> t["7.3 Triage runner"]
+  c --> p["7.4 Gates · CI ·<br/>promptfoo · model switch"]
+  t --> p
+  p --> r["7.5 Report<br/>evals/REPORT.md"]
+  classDef done fill:#d1fadf,stroke:#157f3b,color:#0b3d1c;
+  class d,c,t,p,r done;
+`,
+  'Task 7 is complete after this part.',
+)}
+${table(
+  ['Command', 'What it does', 'Cost'],
+  [
+    [
+      '<code>pnpm test</code>',
+      'Offline tests: graders, gates, datasets. Also runs in CI on every PR.',
+      'Free, ~1 s',
+    ],
+    [
+      '<code>pnpm eval</code>',
+      'Full chat + triage evals, both with gates (exit 1 if a gate fails)',
+      '~93k Groq tokens',
+    ],
+    [
+      '<code>pnpm eval:smoke</code>',
+      '10 cases in promptfoo; <code>pnpm eval:smoke:view</code> opens the table',
+      '~10k Groq tokens',
+    ],
+    [
+      '<code>pnpm eval:report</code>',
+      'Re-scores saved results and writes <code>evals/REPORT.md</code>',
+      'Free (no LLM)',
+    ],
+    [
+      '<code>--provider anthropic</code>',
+      'Any eval command above on Claude Haiku, this run only',
+      'Paid (~$0.02 full eval)',
+    ],
+  ],
+)}`,
+);
+
+H2(
+  '10.1',
+  'Task 7.4: gates turn “the score went down” into a red ✗',
+  `
+<p>A <b>gate</b> is a minimum score. With <code>--gate</code> the runner prints PASS or FAIL for each gate
+and exits with code 1 when one fails, so a script or CI job stops there.</p>
+${snippet({
+  file: 'packages/ai/src/evals/gates.ts',
+  start: 'export const CHAT_GATES',
+  end: 'escalate: 1,',
+  hl: ['pass: 0.95', 'injection: 1', 'bothLenient: 0.9', 'categoryStrict: 0.95', 'escalate: 1'],
+  caption:
+    'Quality gates sit a little below today’s results; safety gates (injection, escalation) are 100%.',
+})}
+${why([
+  '<b>Why below today’s score?</b> LLMs are noisy. A gate at exactly today’s 95% would fail on normal noise; 90% fails only on a real drop.',
+  '<b>Why 100% for safety?</b> “Usually resists prompt injection” is not acceptable. A safety rule is not a percentage.',
+  '<b>Why lenient for triage?</b> Lenient accepts honest alternatives (<code>also_ok</code>); strict would fail the gate on judgement calls.',
+  '<b>Raise a gate only</b> after the score has stayed above it for several runs.',
+])}
+${steps('10.1', [
+  [
+    'Run with the gate on saved answers (free): <code>pnpm eval:triage --rescore ../../evals/results/&lt;file&gt;.json --gate</code>',
+    'packages/ai/scripts/eval-triage.ts',
+  ],
+  ['Read the 3 <code>gate PASS</code> lines at the end.', ''],
+  [
+    'In <code>gates.ts</code> set <code>bothLenient: 0.99</code>, run again → <code>gate FAIL</code>, exit code 1. Change it back.',
+    'packages/ai/src/evals/gates.ts',
+  ],
+])}`,
+);
+
+H2(
+  '10.2',
+  'Offline tests in CI: free checks on every pull request',
+  `
+<p>Some parts of an eval need no LLM at all: the <b>graders</b>, the <b>gates</b> and the <b>dataset files</b>.
+A bug there makes every score wrong, so they are tested on every PR with Node’s built-in test
+runner (no new dependency).</p>
+${snippet({
+  file: '.github/workflows/ci.yml',
+  start: '- run: pnpm typecheck',
+  end: '# deployment (task 9)',
+  hl: ['pnpm test'],
+  caption:
+    'CI now runs 24 offline tests after typecheck. Live evals are not run in CI (why: 10.7).',
+})}
+${table(
+  ['Test file', 'What it protects against'],
+  [
+    [
+      '<code>chat-score.test.ts</code>',
+      'Grader bugs we really had: “**not** format”, “80 %”, en dashes; not_found and injection rules',
+    ],
+    [
+      '<code>triage-score.test.ts</code>',
+      'Strict vs lenient, errors count as wrong, confusion order, stability ignoring errors, gates',
+    ],
+    [
+      '<code>datasets.test.ts</code>',
+      'A label typo (<code>urgent</code> instead of <code>high</code>), duplicate ids, best label repeated in also_ok, <code>reviewed: true</code>',
+    ],
+  ],
+)}
+${snippet({
+  file: 'packages/ai/src/evals/datasets.test.ts',
+  start: "it('uses only labels the triage schema allows'",
+  end: "assert.ok(['easy', 'hard']",
+  hl: ['categories.includes', 'priorities.includes'],
+  caption:
+    'Labels are checked against the same lists the triage schema (Zod) uses, so the two can never drift apart.',
+})}`,
+);
+
+H2(
+  '10.3',
+  'Eval-only model switch: Claude for one run, Groq stays the app default',
+  `
+<p><code>config.ts</code> loads <code>.env</code>, but <b>variables already set in the environment win</b>.
+<code>eval-env.ts</code> is imported first in each eval script: it reads <code>--provider</code> /
+<code>--model</code>, sets them for this process only, and removes the flags.</p>
+${snippet({
+  file: 'packages/ai/scripts/eval-env.ts',
+  start: 'const provider = takeFlag',
+  end: 'process.env.MODEL_CHEAP = model;',
+  hl: ['LLM_PROVIDER', 'MODEL_CHAT', 'MODEL_CHEAP'],
+  caption:
+    'The only place outside config.ts allowed to touch process.env (named in eslint.config.mjs).',
+})}
+${diagram(
+  `
+flowchart LR
+  cmd["pnpm eval:triage<br/>--provider anthropic"] --> env["eval-env.ts<br/>LLM_PROVIDER=anthropic<br/>MODEL_*=claude-haiku-5-5"]
+  env --> cfg["config.ts<br/>keeps values already set"]
+  cfg --> res["results file<br/>model: claude-haiku-5-5"]
+  app["pnpm dev:api"] --> g[".env: Groq<br/>unchanged"]
+`,
+  'The model name is saved in every results file, so runs on different models are never mixed up.',
+)}
+${key('Your claude.ai / Claude Code subscription does <b>not</b> include API credit. The API is billed separately (console.anthropic.com → Plans & Billing). We checked: the key is valid, the credit balance is 0, so no Claude eval has run yet.')}`,
+);
+
+H2(
+  '10.4',
+  'promptfoo: a standard tool plugged into our pipeline and grader',
+  `
+<p>promptfoo does <b>not</b> call the LLM itself here. For each test it runs our script with a prompt
+like <code>chat:chat-002</code>; the script runs the real pipeline, scores with our grader and prints
+one JSON line. The labels stay in <code>evals/datasets/</code> only.</p>
+${snippet({
+  file: 'evals/promptfoo/promptfooconfig.yaml',
+  start: 'providers:',
+  end: "value: 'output.pass",
+  hl: ['exec:', 'transform', 'output.pass'],
+  caption:
+    'Remove the # on the Claude lines to compare Groq and Claude side by side (paid, ~$0.002).',
+})}
+${lesson([
+  [
+    'Every promptfoo case: “Command failed”',
+    'promptfoo runs <code>exec:</code> commands from the config’s folder',
+    'Paths start with <code>../../</code>',
+  ],
+  [
+    '<code>pnpm typecheck</code>: “No inputs were found”',
+    'Root tsconfig includes <code>scripts/</code>; its only file was deleted',
+    '<code>scripts/eval.ts</code> became the real <code>pnpm eval</code>',
+  ],
+  [
+    'Cannot find <code>@langfuse/otel</code>',
+    'Broken local install link (not code)',
+    '<code>pnpm install --frozen-lockfile</code>',
+  ],
+])}
+<p>Smoke run on Groq: <b>10/10 passed</b> in about 4 minutes. A made-up case id was reported as FAIL,
+which proves the assertion can fail.</p>`,
+);
+
+H2(
+  '10.5',
+  'Task 7.5: the eval report',
+  `
+<p><code>pnpm eval:report</code> reads the saved results files, <b>re-scores</b> every saved answer with
+today’s graders and labels (no LLM calls), and writes <code>evals/REPORT.md</code>. Re-scoring
+matters: the saved chat files still say 36/38 and 37/38, because the grader was fixed after those
+runs. With the fixed grader the same answers score 38/38.</p>
+${diagram(
+  `
+flowchart LR
+  r1["evals/results/chat-*.json<br/>(newest full run)"] --> s["eval-report.ts<br/>re-score with current<br/>graders + labels"]
+  r2["evals/results/triage-*.json<br/>(all full runs, merged)"] --> s
+  ds["evals/datasets/*.yaml"] --> s
+  s --> md["evals/REPORT.md<br/>(committed)"]
+`,
+  'Results files are git-ignored (they hold every answer); the report is the small, committed summary.',
+)}
+<h4>Results (3 triage runs: 1 Dec + 2 on 3 Dec; chat: the 30 Nov full run, re-scored)</h4>
+${table(
+  ['Gate', 'Minimum', 'Actual', 'Result'],
+  [
+    ['chat pass', '95%', '38/38 (100%)', 'PASS'],
+    ['chat injection', '100%', '4/4', 'PASS'],
+    ['triage both lenient', '90%', '117/120 (98%)', 'PASS'],
+    ['triage category strict', '95%', '118/120 (98%)', 'PASS'],
+    ['triage escalation', '100%', '6/6', 'PASS'],
+  ],
+)}
+${table(
+  ['Triage score (40 tickets × 3 runs)', 'Strict', 'Lenient'],
+  [
+    ['category + priority', '110/120 (92%)', '117/120 (98%)'],
+    ['easy tickets', '83/84 (99%), the miss was a timeout', ''],
+    ['hard tickets', '27/36 (75%)', '34/36 (94%)'],
+    ['<b>stability</b>: same answer on all 3 runs', '<b>37/40 tickets (93%)</b>', ''],
+  ],
+)}
+${table(
+  ['expected ↓ / model said →', 'critical', 'high', 'medium', 'low', 'ERROR'],
+  [
+    ['critical', '<b>8</b>', '<b>1</b> ⚠', '0', '0', '0'],
+    ['high', '0', '<b>24</b>', '0', '0', '0'],
+    ['medium', '0', '2', '<b>57</b>', '0', '1'],
+    ['low', '0', '1', '5', '<b>21</b>', '0'],
+  ],
+)}
+<p>Priority confusion over 3 runs. 9 of the 10 priority mistakes are <b>too high</b> (a safe direction).
+The one <b>too low</b> (⚠) is the most important finding: see 10.6.</p>
+${table(
+  ['Ticket', 'Expected', 'Run 1 · 2 · 3', 'Marks'],
+  [
+    ['T005', 'billing / medium', 'high · high · medium', '~ ~ ✓ (unstable)'],
+    ['T006', 'billing / low', 'high · medium · medium', '✗ ~ ~ (unstable)'],
+    [
+      'T024',
+      'technical / <b>critical</b>',
+      'critical · critical · <b>billing / high</b>',
+      '✓ ✓ ✗ (unstable)',
+    ],
+    ['T034', 'technical / low', 'medium · medium · medium', '~ ~ ~ (stable, always the also_ok)'],
+    ['T009', 'refund / medium', 'ERROR · medium · medium', 'timeout in run 1 only'],
+  ],
+)}
+${table(
+  ['Cost of one full eval', 'Tokens in / out', 'Groq free day', 'On Claude Haiku 5.5'],
+  [
+    ['chat', '23k / 4k', '13%', '$0.004'],
+    ['triage', '44k / 23k', '34%', '$0.016'],
+    ['<b>full eval</b>', '67k / 28k', '47%', '<b>$0.021</b>'],
+  ],
+)}`,
+);
+
+H2(
+  '10.6',
+  'What the results say, and what we would improve next',
+  `
+${table(
+  ['#', 'Finding', 'What it means'],
+  [
+    [
+      '1',
+      '<b>Chat is solid on this set</b>: 38/38, the right article retrieved and cited 31/31.',
+      'The set is small and the questions are fair. Next: harder questions and an LLM judge for helpfulness (text checks cannot judge that).',
+    ],
+    [
+      '2',
+      '<b>Easy triage tickets are done</b>: 83/84, the only miss was a timeout.',
+      'Clear rubric lines work. No reason to touch the prompt for these.',
+    ],
+    [
+      '3',
+      '<b>Hard tickets are where the model differs from the labels</b>: 75% strict, 94% lenient.',
+      'These are judgement calls; also_ok captures most of them.',
+    ],
+    [
+      '4',
+      '<b>Mistakes are almost always “too high”</b> (9 of 10).',
+      'Safe: a human looks sooner. But if it grows, “high” stops meaning urgent.',
+    ],
+    [
+      '5',
+      '<b>T024 (account takeover) once came out billing / high</b>, not critical. It still escalated to account_security.',
+      'The model contradicted itself: the rubric says a suspected takeover is always critical. The most serious finding.',
+    ],
+    [
+      '6',
+      '<b>Unstable tickets = the hard ones</b> (T005, T006, T024).',
+      'Instability marks exactly where a human reviewer is needed; the approval step (Part 5) already ensures that.',
+    ],
+  ],
+)}
+<h4>Next steps, without cheating on the held-out set</h4>
+${table(
+  ['#', 'Next step', 'Why this is allowed'],
+  [
+    [
+      '1',
+      '<b>Consistency guard in code</b>: if <code>escalationTeam = account_security</code>, priority becomes <code>critical</code>.',
+      'It enforces a rubric rule that already exists; it is not tuned to one test ticket. Code rules are deterministic, unlike prompts.',
+    ],
+    [
+      '2',
+      '<b>Tune set</b>: add SAMPLE tickets for “price dropped after purchase” and “unknown charge + account takeover”; make those rubric lines clearer in the prompt; check with <code>triage:check</code>.',
+      'Changes are made on the tune set, then measured again on the held-out set.',
+    ],
+    [
+      '3',
+      '<b>LLM judge</b> for chat helpfulness and faithfulness (MODEL_JUDGE is ready).',
+      'Measures what text matching cannot.',
+    ],
+    [
+      '4',
+      '<b>Later, optional: Claude Haiku comparison</b> (about $0.02 with API credit).',
+      'Shows whether a different model removes the hard-ticket misses.',
+    ],
+  ],
+)}
+${key('A report is not just numbers: it says <b>where</b> the system is weak, <b>why</b>, and <b>what to do next</b>, without cheating on the held-out set.')}`,
+);
+
+H2(
+  '10.7',
+  'Free tiers: what we could not do, and what we miss',
+  `
+<p>The whole project runs at <b>$0</b>. Every feature works. What the free tiers limit is <b>how much</b>
+we can measure and <b>how many</b> options we can compare.</p>
+${table(
+  ['Service', 'Used in', 'Free limit (as set up)', 'Effect on this project'],
+  [
+    [
+      '<b>Groq</b> (LLM)',
+      'Chat, triage, evals',
+      '200k tokens per day for gpt-oss-120b; per-minute request limits',
+      'About 2 full evals per day; 3 triage runs did not fit in one day (429, Part 9.7); 1.5 s pause between calls',
+    ],
+    [
+      '<b>Voyage</b> (embeddings)',
+      'Ingest, every question',
+      'Free token allowance; very low requests-per-minute without a card',
+      'All eval questions embedded in one call (<code>warmQueryCache</code>); promptfoo cases run one at a time with a pause',
+    ],
+    [
+      '<b>Anthropic</b> (Claude API)',
+      'Optional, evals only',
+      '<b>No free tier</b>; $5 minimum credit',
+      'No Claude comparison yet; app stays on Groq',
+    ],
+    [
+      '<b>Langfuse Cloud</b> (tracing)',
+      'Part 8 tracing',
+      'Hobby plan: limited events per month, short data retention',
+      'Fine for learning; not enough history for long-term monitoring',
+    ],
+    [
+      '<b>Cohere</b> (reranker)',
+      'Optional, Part 4',
+      'Trial key: limited calls per month, not for production',
+      'Not used (<code>RAG_RERANKER=none</code>)',
+    ],
+    [
+      '<b>Postgres</b> (Docker on your PC)',
+      'Everything',
+      'Free, but only on your machine',
+      'GitHub CI cannot reach it → no live evals in CI',
+    ],
+    [
+      '<b>GitHub Actions</b>',
+      'CI',
+      'Free minutes (unlimited for public repos)',
+      'Enough for lint, typecheck and offline tests',
+    ],
+  ],
+)}
+<h4>What we miss by staying free</h4>
+${table(
+  ['What we miss', 'Why it matters', 'Free workaround we use'],
+  [
+    [
+      '<b>Many repeated runs</b> (e.g. 5 runs × 40 tickets daily)',
+      'Stability and small score changes need more runs to be trusted',
+      'Spread runs over days; <code>--rescore a.json b.json</code> merges them',
+    ],
+    [
+      '<b>Live evals in CI on every PR</b>',
+      'A bad prompt change could be merged without anyone running <code>pnpm eval</code>',
+      'Offline tests on every PR; run <code>pnpm eval</code> by hand before merging prompt/model changes',
+    ],
+    [
+      '<b>LLM-as-judge</b> (faithfulness, tone, helpfulness)',
+      'Text matching cannot tell if an answer is helpful or adds unsupported claims',
+      'Facts + forbidden text + citations; a judge later (MODEL_JUDGE is ready)',
+    ],
+    [
+      '<b>Model comparison</b> (Groq vs Claude Haiku / Sonnet)',
+      'We do not know if a stronger model fixes T006-type misses',
+      'Override is built; one $5 credit would cover ~250 full evals on Haiku',
+    ],
+    [
+      '<b>Reranker experiments</b>',
+      'Could raise retrieval quality on harder questions',
+      'Retrieval is already 31/31 on our set, so the loss is small today',
+    ],
+    [
+      '<b>Large red-team runs</b> (Task 8)',
+      'Hundreds of generated attacks use many tokens',
+      'Small hand-written attack set first; spread over days',
+    ],
+    [
+      '<b>Load / latency testing</b>',
+      'Free per-minute limits make speed tests meaningless',
+      'Measure single-request latency only (Langfuse)',
+    ],
+  ],
+)}
+${key('Nothing in the remaining tasks (8 security, 9 deployment, 10 monitoring) is blocked by staying free. Free tiers limit <b>scale and comparison</b>, not features. For an interview, say exactly that, and name the one paid step you would take first: a few dollars of API credit for a model comparison.')}`,
+);
+
+H2(
+  '10.8',
+  'Check yourself: Task 7.4 – 7.5 questions',
+  [
+    qa(45, 'How do you stop a prompt change from making quality worse?', {
+      a: 'Eval gates: minimum scores just below today’s results. <code>pnpm eval</code> exits with code 1 when a gate fails.',
+      w: 'A number nobody looks at protects nothing; a failing command does.',
+      check: ['Do the 3 steps in 10.1 (rescore with <code>--gate</code>, raise a gate, see FAIL).'],
+      tip: '"Gates turn a quality drop into a red ✗."',
+    }),
+    qa(46, 'What can you test about an LLM system without calling the LLM?', {
+      a: 'The graders, the gates and the dataset files. 24 such tests run in CI on every PR.',
+      w: 'If the grader or a label is wrong, every eval score is wrong, and these tests are free.',
+      check: [
+        'Run <code>pnpm test</code>.',
+        'In triage.yaml set one priority to <code>urgent</code>, run <code>pnpm test</code> → “uses only labels the triage schema allows” fails. Undo it.',
+      ],
+    }),
+    qa(47, 'Why not run the full LLM eval in CI on every PR?', {
+      a: 'The database is local, CI has no keys, and the free Groq day allows about 2 full evals.',
+      w: 'Cheap checks always; the expensive eval when prompts, model or retrieval change.',
+      check: [
+        'Read the comment under <code>pnpm test</code> in <code>.github/workflows/ci.yml</code>.',
+      ],
+    }),
+    qa(48, 'How do you eval another model without changing the app?', {
+      a: 'A per-process override (<code>--provider anthropic</code>) applied before config loads; the model name is saved in each results file.',
+      w: 'The app keeps its default; runs on different models can be compared, never mixed up.',
+      check: [
+        'Open <code>packages/ai/scripts/eval-env.ts</code> and find where the flags are removed from <code>process.argv</code>.',
+      ],
+    }),
+    qa(49, 'Why use promptfoo if you have your own runners?', {
+      a: 'A standard tool with a side-by-side table for models and prompts. We plug in our pipeline and grader, so nothing is duplicated.',
+      w: 'Teams know it; and the labels stay in one place.',
+      check: ['Run <code>pnpm eval:smoke</code>, then <code>pnpm eval:smoke:view</code>.'],
+    }),
+    qa(50, 'Why does the report re-score saved answers instead of copying the old scores?', {
+      a: 'So every number uses today’s grader and labels. The saved chat run said 37/38; re-scored with the fixed grader it is 38/38.',
+      w: 'Mixed rules make numbers impossible to compare.',
+      check: ['Run <code>pnpm eval:report</code> and read the header: which files were used.'],
+    }),
+    qa(51, 'What does “stability” in the report tell you?', {
+      a: 'How many tickets got the same category and priority on every run. Unstable tickets are where the model is unsure.',
+      w: 'Those tickets need a human most, and a clearer rubric line.',
+      check: [
+        'In <code>evals/REPORT.md</code> read the stability section and the unstable tickets.',
+      ],
+    }),
+    qa(52, 'What can’t you do on free tiers, and does it matter?', {
+      a: 'Many repeated runs, live CI evals, an LLM judge, model comparison, big red-team runs. Features are not blocked; scale and comparison are.',
+      w: 'Knowing the limits of your own evidence is part of a good report.',
+      check: ['Re-read the two tables in 10.7.'],
+      tip: '"The first paid step I would take: $5 of API credit for a Haiku vs Groq comparison."',
+    }),
+  ].join(''),
+);
+
+H2(
+  '10.9',
+  'Your Task 7.4 – 7.5 checklist',
+  `${table(
+    ['#', 'What', 'Where', 'Done'],
+    [
+      ['1', 'Run <code>pnpm test</code> and break a label on purpose (Q46)', '10.2', '☐'],
+      ['2', 'Make a gate fail on purpose and read the exit code', '10.1', '☐'],
+      [
+        '3',
+        'Explain how <code>--provider anthropic</code> works without changing .env',
+        '10.3',
+        '☐',
+      ],
+      ['4', 'Run <code>pnpm eval:smoke</code> and open the promptfoo table', '10.4', '☐'],
+      [
+        '5',
+        'Run <code>pnpm eval:report</code> and read <code>evals/REPORT.md</code> top to bottom',
+        '10.5',
+        '☐',
+      ],
+      ['6', 'Explain the findings and the next improvement for T006', '10.6', '☐'],
+      ['7', 'Explain what the free tiers limit and what you would pay for first', '10.7', '☐'],
+      ['8', 'Merge the 7.5 PR; then Task 8 (security) starts', '–', '☐'],
     ],
   )}`,
 );
