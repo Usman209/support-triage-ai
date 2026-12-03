@@ -11,6 +11,7 @@ import {
   NOT_FOUND_ANSWER,
   buildAnswerUserMessage,
 } from '../prompts/answer.prompt';
+import { detectInjection, leaksSystemPrompt } from '../security/injection';
 import { redactIfEnabled } from '../security/pii';
 import { realTraceId, traceLink } from '../tracing';
 import { citedIds, normaliseCitations } from './citations';
@@ -24,6 +25,11 @@ import { retrieve } from './retriever';
 export function answerQuestion(rawQuestion: string): Promise<ChatResponse> {
   // Task 8.1: personal data is replaced BEFORE the question reaches Voyage, the LLM or Langfuse.
   const { text: question, counts: piiRedacted, total: piiTotal } = redactIfEnabled(rawQuestion);
+  // Task 8.2: flag "ignore your rules"-style questions in the trace. We still answer (from the
+  // sources only): blocking would hurt real users when the check is wrong.
+  const injection = config.guardrails.promptInjectionCheckEnabled
+    ? detectInjection(question)
+    : { flagged: false, matches: [] };
   return propagateAttributes(
     {
       traceName: 'rag-chat',
@@ -44,13 +50,14 @@ export function answerQuestion(rawQuestion: string): Promise<ChatResponse> {
                 citations: response.citations.map((c) => `[${c.id}] ${c.title} > ${c.section}`),
               },
               // WARNING makes "not found" answers easy to filter in Langfuse.
-              level: response.answered ? 'DEFAULT' : 'WARNING',
+              level: response.answered && !injection.flagged ? 'DEFAULT' : 'WARNING',
               metadata: {
                 promptVersion: response.promptVersion,
                 sources: response.sources.length,
                 llmCalled: response.model !== null,
                 timings: response.timings,
                 ...(piiTotal ? { piiRedacted } : {}),
+                ...(injection.flagged ? { injection: injection.matches } : {}),
               },
             });
             const traceId = realTraceId(observation.traceId);
@@ -110,7 +117,10 @@ async function runAnswer(question: string): Promise<Omit<ChatResponse, 'traceId'
     messages: [{ role: 'user', content: buildAnswerUserMessage(question, sources) }],
   });
 
-  const answer = normaliseCitations(result.text.trim()) || NOT_FOUND_ANSWER;
+  let answer = normaliseCitations(result.text.trim()) || NOT_FOUND_ANSWER;
+  // Task 8.2 output check: never return text that quotes our instructions.
+  if (leaksSystemPrompt(answer, ANSWER_SYSTEM_PROMPT, [NOT_FOUND_ANSWER]))
+    answer = NOT_FOUND_ANSWER;
   const notFound = answer.includes(NOT_FOUND_ANSWER) || result.refused;
   const ids = notFound ? [] : citedIds(answer, sources.length);
 

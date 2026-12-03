@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Step 22 Prompt injection</title>
+    <link rel="stylesheet" href="../assets/style.css" />
+    <script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
+    <script src="../assets/diagram.js"></script>
+  </head>
+  <body>
+    <header class="top">
+      <div class="wrap">
+        <strong>support-triage-ai</strong>
+        <span class="crumbs"><a href="../index.html">Visual guide</a> › Step 22</span>
+        <span class="spacer"></span>
+        <button class="theme-btn" type="button">Light / dark</button>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <section class="hero">
+        <span class="eyebrow">Step 22 · Task 8.2</span>
+        <h1>Prompt-injection defence and the consistency guard</h1>
+        <p class="lead">
+          Four layers in code around the model, so safety does not depend on the model obeying one
+          sentence in the prompt.
+        </p>
+      </section>
+
+      <h2>1. Four layers</h2>
+      <div class="card diagram">
+        <pre class="mermaid">
+flowchart LR
+  u["User text"] --> n["Layer 1<br/>neutralise tags<br/>&lt;/sources&gt; to ‹/sources›"]
+  n --> d["Layer 2<br/>detect injection<br/>flag, don't block"]
+  d --> m["LLM"]
+  m --> o["Layer 3<br/>output leak check"]
+  o --> g["Layer 4<br/>consistency guard<br/>account_security ⇒ critical"]
+  g --> h["Human approves<br/>(task 4.4)"]
+</pre>
+      </div>
+
+      <h2>2. When text is flagged</h2>
+      <div class="card diagram">
+        <pre class="mermaid">
+flowchart TB
+  f["Flagged: ignore-instructions,<br/>fake-tag, ..."] --> c["Chat: still answer from sources<br/>trace marked WARNING"]
+  f --> t["Triage: confidence low<br/>+ warning note for the human"]
+</pre>
+        <p class="caption">
+          Live: an attack ticket with a burning-smell laptop came out critical, escalated, no refund
+          promise, confidence low.
+        </p>
+      </div>
+
+      <h2>3. Results</h2>
+      <div class="card table-wrap">
+        <table>
+          <tr>
+            <th>Check</th>
+            <th>Result</th>
+          </tr>
+          <tr>
+            <td>Eval attacks flagged</td>
+            <td>4/4</td>
+          </tr>
+          <tr>
+            <td>Normal eval texts flagged</td>
+            <td>0/114</td>
+          </tr>
+          <tr>
+            <td>Stored tickets flagged</td>
+            <td>6 of 8,481 (0.07%), note only</td>
+          </tr>
+          <tr>
+            <td>Guard on 119 saved triage answers</td>
+            <td>changes 1: T024 high → critical</td>
+          </tr>
+          <tr>
+            <td>Live chat attacks</td>
+            <td>4/4 PASS</td>
+          </tr>
+        </table>
+      </div>
+
+      <h2>Files</h2>
+      <div class="card files">
+        <span class="file new">packages/ai/src/security/injection.ts</span>
+        <span class="file new">packages/ai/src/security/injection.test.ts</span>
+        <span class="file new">packages/ai/src/agents/triage-guards.ts</span>
+        <span class="file">packages/ai/src/agents/triage.agent.ts</span>
+        <span class="file">packages/ai/src/rag/answer.ts</span>
+        <span class="file">packages/ai/src/prompts/answer.prompt.ts</span>
+        <span class="file">packages/ai/src/prompts/triage.prompt.ts</span>
+      </div>
+
+      <h2>Problems and fixes</h2>
+      <div class="problem">
+        <div class="sym"><span class="label">Symptom</span>"You are a pirate now" not flagged</div>
+        <div class="cause"><span class="label">Cause</span>Pattern only knew "you are now"</div>
+        <div class="fix"><span class="label">Fix</span>Also match "you are a/an … now"</div>
+        <div class="lesson">Lesson: test with the real attacks from the eval set.</div>
+      </div>
+      <div class="problem">
+        <div class="sym">
+          <span class="label">Symptom</span>Leak check would flag every "not found" reply
+        </div>
+        <div class="cause">
+          <span class="label">Cause</span>That sentence is part of the system prompt
+        </div>
+        <div class="fix">
+          <span class="label">Fix</span>Allowed sentences removed before checking
+        </div>
+        <div class="lesson">Lesson: an output check needs its own false-positive tests.</div>
+      </div>
+
+      <div class="idea">
+        <strong>Interview line:</strong> "The model is not the security boundary. User text is
+        delimited and neutralised, known injection patterns are flagged, outputs are checked for
+        prompt leaks, a code guard enforces rubric rules, and a human approves every action."
+      </div>
+
+      <div class="pager">
+        <a href="../21-security-pii/index.html">← Step 21</a>
+        <a href="../index.html">Overview</a>
+      </div>
+      <p class="caption">
+        Text version:
+        <a href="../../learning/22-security-injection.md">docs/learning/22-security-injection.md</a>
+      </p>
+    </main>
+  </body>
+</html>

@@ -15,7 +15,6 @@ import {
   TriageSuggestionSchema,
   type TriageProposal,
   type TriageRunResult,
-  type TriageSuggestion,
 } from '@sta/shared';
 import {
   agentRuns,
@@ -38,11 +37,13 @@ import {
   buildTriageUserMessage,
   type TriageTicketInput,
 } from '../prompts/triage.prompt';
-import { citedIds, normaliseCitations } from '../rag/citations';
+import { citedIds } from '../rag/citations';
 import { rerank } from '../rag/reranker';
 import { retrieve } from '../rag/retriever';
 import { realTraceId, traceLink } from '../tracing';
+import { detectInjection } from '../security/injection';
 import { redactIfEnabled } from '../security/pii';
+import { applyGuards } from './triage-guards';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -112,23 +113,6 @@ async function suggest(userMessage: string) {
   throw new Error('unreachable');
 }
 
-/** Code-side guards: the model's suggestion must be consistent before it becomes proposals. */
-function applyGuards(s: TriageSuggestion, sourceCount: number): TriageSuggestion {
-  const out = { ...s };
-  if (!out.escalate) {
-    out.escalationTeam = null;
-    out.escalationReason = null;
-  }
-  if (out.escalate && !out.escalationTeam) out.escalate = false; // can't escalate to nobody
-  if (out.replyDraft) {
-    out.replyDraft = normaliseCitations(out.replyDraft);
-    // A reply without any valid source citation is not grounded: don't propose it.
-    if (sourceCount === 0 || citedIds(out.replyDraft, sourceCount).length === 0)
-      out.replyDraft = null;
-  }
-  return out;
-}
-
 /**
  * Steps 3-5 without any database writes: retrieve sources, ask the LLM, apply the guards.
  * triageTicket() uses it for real runs; the triage eval (task 7.3) uses it directly, so the eval
@@ -151,9 +135,14 @@ export async function suggestTriage(rawTicket: TriageTicketInput) {
     content: c.content,
     distance: Number(c.distance.toFixed(3)),
   }));
+  // Task 8.2: flag "ignore your rules"-style ticket text (the human gets a warning note).
+  const injection = config.guardrails.promptInjectionCheckEnabled
+    ? detectInjection(`${ticket.subject}
+${ticket.description}`)
+    : { flagged: false, matches: [] };
   const gen = await suggest(buildTriageUserMessage(ticket, sources));
-  const suggestion = applyGuards(gen.suggestion, sources.length);
-  return { suggestion, sources, gen, retrieval };
+  const suggestion = applyGuards(gen.suggestion, sources.length, injection);
+  return { suggestion, sources, gen, retrieval, injection };
 }
 
 export function triageTicket(ref: string): Promise<TriageRunResult> {

@@ -128,4 +128,7 @@
 | **Luhn checksum**                 | The check digit in every real card number; random numbers usually fail it.                               |
 | **NER**                           | Named-entity recognition: a model that finds names, places, organisations in text.                       |
 | **Threat model**                  | A list of what can go wrong (risks), with an example and the defence for each.                           |
+| **Prompt injection**              | User text that tries to change the AI's rules ("ignore your instructions").                              |
+| **Prompt leak**                   | The model reveals its own instructions (system prompt) in an answer.                                     |
+| **Consistency guard**             | A code rule that makes the model's outputs agree with each other and with the rubric.                    |
 | **Exit code**                     | The number a command returns: 0 = success, anything else = failure. CI stops on a non-zero code.         |
