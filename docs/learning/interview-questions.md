@@ -201,4 +201,16 @@ Tip: a strong answer has **what**, **why**, and **a trade-off**.
 93. **The model misses a held-out ticket. Do you fix the prompt?** Not for that ticket. Record it,
     look for the pattern, add similar cases to the tune set, then fix the rubric and re-measure.
 
+94. **How do you stop a prompt change from making quality worse?** Eval gates: minimum scores set
+    just below today's results. Below a gate the eval exits with code 1, so the change is stopped.
+95. **Why not run the full LLM eval on every pull request?** Cost, rate limits and infrastructure
+    (database, keys). Free offline checks run on every PR; the live eval runs when prompts, the
+    model or retrieval change.
+96. **What can you test about an LLM system without calling the LLM?** The grader, the gates and
+    the datasets (valid labels, unique ids). A bug there makes every score wrong.
+97. **Why use promptfoo if you already have eval runners?** A standard tool with a side-by-side
+    table for models and prompts. We plug our pipeline and grader into it, so nothing is copied.
+98. **How do you eval another model without changing the app?** A per-process override applied
+    before config loads, and the model name saved in every results file.
+
 <!-- New questions are added here as each task is built (RAG, agent, evals, security, deployment, monitoring). -->

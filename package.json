@@ -16,6 +16,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "tsc -p tsconfig.json --noEmit && pnpm -r typecheck",
+    "test": "pnpm --filter @sta/ai test",
     "infra:up": "docker compose --env-file .env -f infra/docker/docker-compose.yml up -d",
     "infra:up:langfuse-local": "docker compose --env-file .env -f infra/docker/docker-compose.yml --profile langfuse-local up -d",
     "infra:up:postgres-local": "docker compose --env-file .env -f infra/docker/docker-compose.yml --profile postgres-local up -d",
@@ -35,7 +36,9 @@
     "triage:check": "pnpm --filter @sta/ai triage:check",
     "eval:chat": "pnpm --filter @sta/ai eval:chat",
     "eval:triage": "pnpm --filter @sta/ai eval:triage",
-    "eval": "tsx scripts/eval.ts"
+    "eval": "tsx scripts/eval.ts",
+    "eval:smoke": "pnpm dlx promptfoo@0.127.0 eval -c evals/promptfoo/promptfooconfig.yaml --no-cache",
+    "eval:smoke:view": "pnpm dlx promptfoo@0.127.0 view"
   },
   "devDependencies": {
     "@eslint/js": "^9.0.0",

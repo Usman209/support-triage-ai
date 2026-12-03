@@ -180,6 +180,10 @@ New problems are added at the bottom of each step's section as we build.
 | 96  | T006 price drop scored high, label low     | Model reads it as "charged wrongly"             | Recorded; no prompt change (held out)                         | Fix via tune set + rubric, then re-measure       |
 | 97  | 3-run triage eval hit 429 tokens-per-day   | 120 calls ≈ 200k tokens = Groq free daily limit | Plan quota; `--rescore a.json b.json` merges runs across days | Know your quota before a big eval                |
 | 98  | Early stop lost 110 good answers           | Stop was a thrown error, before saving          | Break the loop; score and save partial results                | Always save partial work                         |
+| 99  | promptfoo: every case "Command failed"     | `exec:` commands run from the config's folder   | Paths `../../packages/...` in the config                      | Read the tool's error log; check the cwd         |
+| 100 | typecheck: "No inputs were found"          | Root tsconfig includes `scripts/`; file deleted | `scripts/eval.ts` became the real `pnpm eval`                 | Placeholders can be load-bearing                 |
+| 101 | Cannot find module `@langfuse/otel`        | Broken local install link                       | `pnpm install --frozen-lockfile`                              | Error in an untouched package = environment      |
+| 102 | `format:check` fails only locally          | Untracked Postman export files                  | Not committed; CI never sees them                             | Check what CI actually sees                      |
 
 ## Debugging habits we used
 

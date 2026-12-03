@@ -35,7 +35,8 @@ export default tseslint.config(
     },
   },
   {
-    files: ['packages/shared/src/config.ts'],
+    // config.ts reads the environment; eval-env.ts sets an eval-only model override (task 7.4).
+    files: ['packages/shared/src/config.ts', 'packages/ai/scripts/eval-env.ts'],
     rules: { 'no-restricted-properties': 'off' },
   },
   prettier,

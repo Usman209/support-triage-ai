@@ -1,4 +1,4 @@
-# CI placeholder: install, lint, format check, typecheck.
+# CI: install, lint, format check, typecheck, offline eval tests.
 name: CI
 
 on:
@@ -29,7 +29,11 @@ jobs:
       - run: pnpm format:check
       - run: pnpm typecheck
 
-      # TODO task 7: run evals (needs provider keys from GitHub secrets).
-      # - run: pnpm eval
-      #   env:
-      #     ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      # Offline eval checks (task 7.4): grader + gate tests and dataset checks.
+      # No LLM, no database, no keys: free and about 1 second.
+      - run: pnpm test
+
+      # Live evals (pnpm eval, pnpm eval:smoke) are NOT run here: they need Postgres with the help
+      # centre ingested, API keys, and tokens (the free Groq tier allows ~2 full runs per day).
+      # Run them locally when prompts, the model or retrieval change. A manual CI job comes with
+      # deployment (task 9), when there is a hosted database.

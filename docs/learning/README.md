@@ -37,7 +37,8 @@ Read the steps in order. Each step file has the same sections:
 | 16  | [Task 7.1: Labelled eval datasets](16-eval-datasets.md)                          | Done    |
 | 17  | [Task 7.2: Chat eval runner](17-eval-chat.md)                                    | Done    |
 | 18  | [Task 7.3: Triage eval runner](18-eval-triage.md)                                | Done    |
-| 19+ | Task 7.4–7.5 evals (next), 8 security, 9 deploy, 10 monitoring                   | Planned |
+| 19  | [Task 7.4: Eval gates, CI and promptfoo](19-eval-gates-ci.md)                    | Done    |
+| 20+ | Task 7.5 eval report (next), 8 security, 9 deploy, 10 monitoring                 | Planned |
 
 **Visual version:** open [docs/visual/index.html](../visual/index.html) in a browser for diagrams of
 each step (see the picture first, then read the text here).

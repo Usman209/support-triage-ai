@@ -22,7 +22,8 @@ Status: `[ ]` not started, `[~]` in progress, `[x]` done.
   - [x] 7.1 Labelled held-out datasets (`evals/datasets/`)
   - [x] 7.2 Chat eval runner (`pnpm eval:chat`)
   - [x] 7.3 Triage eval runner (`pnpm eval:triage`, `--runs 3`, `--rescore`)
-  - [ ] 7.4 promptfoo + CI · 7.5 Report
+  - [x] 7.4 Gates (`--gate`), offline tests in CI (`pnpm test`), promptfoo smoke (`pnpm eval:smoke`), eval-only `--provider`
+  - [ ] 7.5 Report
 - [ ] **8. Security**: PII redaction, prompt-injection checks, auth (OIDC), rate limits, red-teaming
 - [ ] **9. Deployment**: Docker images, Terraform (AKS, ACR, Postgres), Helm chart, CD pipeline
 - [ ] **10. Monitoring**: Langfuse traces, OpenTelemetry, cost and quality dashboard, alerts
