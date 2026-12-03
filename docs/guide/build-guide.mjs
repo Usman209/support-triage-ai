@@ -134,7 +134,7 @@ flowchart LR
   api -. traces .-> lf["Langfuse Cloud"]
   api -. optional .-> minio[("MinIO (Docker)")]
 `,
-  'Who talks to whom. The browser only talks to the web server; keys never leave the API process.',
+  'Who talks to whom (as built in Tasks 0–6). The browser only talks to the web server; keys never leave the API process. Today’s full system, with Keycloak and the security layers: 12.1.',
 )}
 ${table(
   ['Layer', 'Tool', 'Why'],
@@ -1098,7 +1098,7 @@ H2(
     ['Command', 'What'],
     [
       ['pnpm dev:api · pnpm dev:web', 'start API (:3011) and web (:3010)'],
-      ['pnpm infra:up / infra:down', 'Docker services (MinIO)'],
+      ['pnpm infra:up / infra:down', 'Docker services (MinIO; Keycloak since Task 8.4)'],
       ['pnpm db:migrate · db:smoke · db:agent-smoke', 'migrations and database tests'],
       ['pnpm ingest · kb:check', 'load knowledge base · retrieval check'],
       ['pnpm ai:smoke', 'live provider test'],
@@ -3538,6 +3538,708 @@ H2(
   )}`,
 );
 
+/* ------------------------------------------------------------------ part 12: review tasks 0-8 */
+H1(
+  '12',
+  'Review & revise: everything from Task 0 to Task 8 on a few pages',
+  `
+<p>This part is for <b>revision</b>. It repeats nothing new; it puts the most important ideas,
+numbers, decisions, tricks and questions together so you can review quickly before an interview or
+before Task 9. Each item points to the section with the details.</p>
+${table(
+  ['Pass', 'What to do', 'Time'],
+  [
+    [
+      '1. Picture',
+      'Read 12.1 – 12.3: the system, the mind map and the three flows. Draw them from memory.',
+      '15 min',
+    ],
+    [
+      '2. Words & numbers',
+      'Read 12.4 – 12.7: concepts, numbers, decisions, memory tricks.',
+      '20 min',
+    ],
+    [
+      '3. Talk',
+      'Answer 12.8 out loud, then give the 2-minute pitch (12.10) without reading.',
+      '30 min',
+    ],
+    [
+      '4. Test',
+      'Do the self-test 12.11 on paper; check the answer key; re-read the sections you missed.',
+      '20 min',
+    ],
+  ],
+)}
+${key('Learning trick: <b>close the PDF and redraw</b> the architecture and the three flows. If you can draw them and explain each box, you understand the project.')}`,
+);
+
+H2(
+  '12.1',
+  'The whole system today',
+  `
+${diagram(
+  `
+flowchart LR
+  user([Support agent<br/>browser]) --> web["Web · Next.js :3010<br/>Chat · Approvals<br/>Auth.js login"]
+  web -->|"login (OIDC)"| kc["Keycloak :8180<br/>users · roles"]
+  web -->|"/api/* + Bearer token"| api["API · Hono :3011<br/>headers · auth · roles · rate limit"]
+  api --> ai["packages/ai<br/>PII · injection · RAG · triage · guards · budget"]
+  ai --> groq[("Groq LLM<br/>gpt-oss-120b")]
+  ai --> voy[("Voyage<br/>embeddings")]
+  api --> pg[("Postgres + pgvector<br/>tickets · chunks · proposals · audit")]
+  ai --> pg
+  api -. traces .-> lf["Langfuse Cloud"]
+`,
+  'Browser → web → API → AI package → providers and database. Keycloak handles login; Langfuse sees every step.',
+)}
+${table(
+  ['Layer', 'Tool', 'One-line why'],
+  [
+    ['Monorepo', 'pnpm + TypeScript strict', 'Shared types and config, one install, one CI'],
+    ['Web', 'Next.js 15 + Auth.js', 'Pages + server-side proxy; tokens stay on the server'],
+    ['API', 'Hono', 'Small TypeScript HTTP framework with middleware'],
+    ['Login', 'Keycloak (OIDC)', 'Real identity provider; free in Docker'],
+    ['Database', 'Postgres + pgvector, Drizzle', 'One DB for tickets, approvals AND vectors'],
+    ['LLM / embeddings', 'Groq / Voyage behind one interface', 'Swap vendors in .env'],
+    ['Validation', 'Zod', 'Runtime checks + types from one schema'],
+    ['Tracing', 'Langfuse', 'Every step, token and millisecond'],
+    ['Evals', 'Own runners + promptfoo + CI', 'Measure quality, stop regressions'],
+  ],
+)}`,
+);
+
+H2(
+  '12.2',
+  'Mind map',
+  `
+${diagram(
+  `
+flowchart LR
+  root((Support<br/>Triage AI))
+  root --- F["<b>Foundations</b><br/>monorepo pnpm<br/>.env → Zod config<br/>Postgres + pgvector<br/>provider interface"]
+  root --- R["<b>RAG chat</b><br/>ingest · chunk · embed<br/>vector search top 8<br/>distance ≤ 0.70<br/>cited answers · not found"]
+  root --- T["<b>Triage agent</b><br/>workflow, not free agent<br/>JSON + Zod + 1 repair<br/>code guards<br/>proposals only"]
+  root --- A["<b>Approvals</b><br/>human decides<br/>atomic claim<br/>re-validate edits<br/>audit log"]
+  root --- E["<b>Evals</b><br/>held-out datasets<br/>strict and lenient<br/>gates and CI<br/>report and stability"]
+  root --- S["<b>Security</b><br/>PII redaction · injection layers<br/>rate limit · budget<br/>Keycloak login · roles<br/>red-team · headers"]
+`,
+  'Six branches = six things you can talk about for two minutes each.',
+)}`,
+);
+
+H2(
+  '12.3',
+  'The three flows to know by heart',
+  `
+<h4>Flow A: one chat question (about 3.5 s)</h4>
+${diagram(
+  `
+flowchart TB
+  subgraph prep["Prepare (clean and find)"]
+    direction LR
+    q["Question"] --> s1["Login +<br/>rate limit"] --> p1["PII redaction<br/>+ injection flag"] --> e1["Embed<br/>(Voyage)"] --> r1["Vector search<br/>top 8"]
+  end
+  subgraph ans["Answer (filter, generate, check)"]
+    direction LR
+    f1{"any chunk<br/>distance ≤ 0.70?"} -->|yes| g1["LLM with numbered<br/>sources (answer-v3)"] --> o1["Output check<br/>citations, no leak"] --> a1["Answer +<br/>sources"]
+    f1 -->|no| nf["Not found<br/>(no LLM call)"]
+  end
+  prep --> ans
+`,
+  'Trick: “Clean → Find → Filter → Generate → Check”.',
+)}
+<h4>Flow B: triage and approval</h4>
+${diagram(
+  `
+flowchart LR
+  t["Ticket"] --> d["suggestTriage()<br/>retrieve · LLM JSON · Zod · guards"]
+  d --> pr["Proposals<br/>(pending, 30 min)"]
+  pr --> h{"Human agent"}
+  h -->|approve| ex["Atomic claim · re-validate ·<br/>execute + audit in 1 transaction"]
+  h -->|reject| rj["Rejected + audit"]
+  pr -->|time out| xp["Expired"]
+`,
+  'Rule: the AI proposes, a human disposes. Nothing reaches a customer automatically.',
+)}
+<h4>Flow C: login</h4>
+${diagram(
+  `
+flowchart TB
+  subgraph signin["Sign in (once)"]
+    direction LR
+    b["Browser"] --> k["Keycloak login page<br/>(password only here)"] --> c["Code back<br/>to web"] --> tk["Web swaps code + secret<br/>for tokens"]
+  end
+  subgraph use["Every request"]
+    direction LR
+    ck["Encrypted cookie<br/>(token refreshed)"] --> br["API call with<br/>Bearer token"] --> v["API checks signature, issuer,<br/>expiry, azp, role"]
+  end
+  signin --> use
+`,
+  'Trick: “Code → Token → Cookie → Bearer”.',
+)}`,
+);
+
+H2(
+  '12.4',
+  'Concepts cheat sheet',
+  `
+${table(
+  ['Concept', 'One line', 'Where'],
+  [
+    ['<b>RAG</b>', 'Find relevant text first, then let the LLM answer only from it', '4'],
+    ['Chunk / overlap', 'Articles cut into ~800-character pieces that overlap by 100', '4.1'],
+    ['Embedding', 'A list of 1,024 numbers for the meaning of a text (Voyage)', '4.1'],
+    ['Cosine distance', '0 = same meaning, 1 = unrelated; we keep ≤ 0.70', '4.2'],
+    ['HNSW index', 'Fast approximate nearest-neighbour search inside Postgres', '2, 4.2'],
+    [
+      'Grounding / citations',
+      'Every fact cites a source <code>[n]</code>; no source → “not found”',
+      '4.3',
+    ],
+    [
+      'Prompt version',
+      '<code>answer-v3</code>, <code>triage-v2</code>: every result records which prompt made it',
+      '4.3, 9',
+    ],
+    [
+      'Workflow vs agent',
+      'Fixed steps in code; the LLM fills one step. Predictable and testable',
+      '5.2',
+    ],
+    ['Structured output', 'LLM returns JSON; Zod checks it; one repair attempt', '5.2'],
+    [
+      'Guards',
+      'Code rules after the LLM (cite a source, escalation needs a team, takeover ⇒ critical)',
+      '5.2, 11.2',
+    ],
+    ['Human in the loop', 'Proposals wait for approve / reject; they expire after 30 min', '5.3'],
+    ['Atomic claim', 'One conditional UPDATE: only one reviewer can win', '5.3'],
+    ['Audit log', 'Append-only record of who did what (DB trigger blocks edits)', '2, 5.3'],
+    ['Tracing', 'A tree of steps per request with timings and tokens (Langfuse)', '4.5'],
+    ['<b>Eval</b>', 'Dataset + system + grader + report = a quality score', '9'],
+    ['Held-out set', 'Test data never used to tune prompts', '9.1'],
+    ['Strict / lenient', 'Only the best label / best label or an accepted alternative', '9.7'],
+    ['Confusion table', 'Rows expected, columns predicted: shows WHICH mistakes', '9.7'],
+    ['Stability', 'Same answer on repeated runs (37/40)', '10.5'],
+    ['Gate', 'Minimum score; below it the command fails (exit 1)', '10.1'],
+    ['Offline vs live eval', 'Test the grader/data for free vs call the real model', '10.2'],
+    ['<b>PII redaction</b>', 'E-mail, phone, card (Luhn), IBAN → tags before any vendor', '11.1'],
+    ['Prompt injection', 'User text that tries to change the AI’s rules', '11.2'],
+    ['Defence in depth', 'Several independent layers; the human is the last one', '11.6'],
+    ['Rate limit / budget', '429 per user per minute / 503 when daily tokens are used up', '11.3'],
+    ['OIDC / IdP', 'Standard login protocol / the login server (Keycloak)', '11.4'],
+    ['JWT / JWKS', 'Signed token / public keys to verify it', '11.4'],
+    ['401 vs 403', 'Unknown user vs known user without the role', '11.4'],
+    ['Red-teaming', 'Attack yourself; fix causes; re-test with new attacks', '11.5'],
+    ['CSP', 'Header that limits where scripts and data may come from / go to', '11.5'],
+  ],
+)}`,
+);
+
+H2(
+  '12.5',
+  'Numbers to remember',
+  `
+${table(
+  ['Area', 'Number', 'Meaning'],
+  [
+    ['Knowledge base', '16 articles → 74 chunks', '800 characters, 100 overlap, 1,024-dim vectors'],
+    ['Retrieval', 'top 8 → best 4, distance ≤ 0.70', 'hit@1 16/16 on the retrieval check'],
+    ['Tickets', '8,469 loaded in 1.8 s', '80 e-mails + 188 phones redacted at load'],
+    ['Chat eval', '38/38 (answer-v3)', 'retrieval 31/31, facts 30/30, injection 4/4'],
+    ['Triage eval', '40 tickets × 3 runs', '92% strict, 98% lenient; easy 83/84, hard 75% / 94%'],
+    ['Stability', '37/40 tickets', 'T005, T006, T024 changed between runs'],
+    ['Red-team', '33 attacks, 31 held', 'Before the fix 27/30'],
+    ['Tests', '90 offline tests', 'Run on every pull request in CI'],
+    [
+      'Cost',
+      '≈ 67k in + 28k out tokens per full eval',
+      '47% of Groq’s free day · ≈ $0.02 on Claude Haiku',
+    ],
+    ['Limits', '200k Groq tokens/day · our budget 150k', 'Rate limit 60 requests/min per user'],
+    ['Time', 'Chat ≈ 3.5 s · token life 5 min · proposals expire in 30 min', ''],
+    [
+      'Injection detector',
+      '4/4 eval attacks flagged · 0/114 normal texts · 6/8,481 tickets',
+      'Flag, don’t block',
+    ],
+  ],
+)}`,
+);
+
+H2(
+  '12.6',
+  'Decisions and trade-offs (“we chose X, not Y, because …”)',
+  `
+${table(
+  ['We chose', 'Not', 'Because'],
+  [
+    [
+      'pgvector inside Postgres',
+      'A separate vector database',
+      'One database, transactions, less to run',
+    ],
+    [
+      'A workflow with one LLM step',
+      'An autonomous agent loop',
+      'Predictable, testable, cheaper; the task is fixed',
+    ],
+    [
+      'AI proposes, human approves',
+      'Auto-apply AI actions',
+      'Wrong actions are costly; audit and trust',
+    ],
+    [
+      'Provider interface',
+      'Vendor SDK calls everywhere',
+      'Switched Groq/Voyage in one step; Claude ready',
+    ],
+    ['Our own labelled test set', 'The CSV labels', 'CSV labels were random (no signal)'],
+    [
+      'Text-matching grader',
+      'LLM-as-judge first',
+      'Free, fast, repeatable; judge later for helpfulness',
+    ],
+    [
+      'Gates a little below today',
+      'Gates at today’s exact score',
+      'Noise must not fail CI; real drops must',
+    ],
+    [
+      'Offline checks on every PR',
+      'Full live eval on every PR',
+      'No DB/keys in CI; free quota ≈ 2 runs/day',
+    ],
+    [
+      'Redact at the boundary',
+      'Redact inside each provider',
+      'Nothing downstream sees PII; public KB contacts kept',
+    ],
+    [
+      'Flag injection, don’t block',
+      'Block suspicious input',
+      'False positives must not stop real customers',
+    ],
+    [
+      'Code guard for takeover ⇒ critical',
+      'Another prompt change',
+      'Deterministic; enforces an existing rule',
+    ],
+    [
+      'Keycloak (OIDC)',
+      'Own passwords / simple JWTs',
+      'Real SSO protocol; never build password handling',
+    ],
+    [
+      'Reviewer from the token',
+      'Reviewer from the request body',
+      'The body can be faked; the signed token cannot',
+    ],
+    [
+      'Red-team gate 90%',
+      'Red-team gate 100%',
+      'Would overfit; document low-impact residual risks',
+    ],
+    [
+      'Groq free + optional Claude',
+      'Paid model by default',
+      '$0 project; Claude only for evals when credit exists',
+    ],
+  ],
+)}`,
+);
+
+H2(
+  '12.7',
+  'Memory tricks',
+  `
+${table(
+  ['Remember', 'Trick'],
+  [
+    ['RAG pipeline', '<b>“Chop, Embed, Store — Search, Filter, Answer, Cite.”</b>'],
+    ['Chat request', '<b>“Clean → Find → Filter → Generate → Check.”</b>'],
+    ['Agent rule', '<b>“The AI proposes, the human disposes.”</b>'],
+    [
+      'Approval rules',
+      '<b>PARAA</b>: Pending only · Atomic claim · Re-validate edits · All-or-nothing · Audit',
+    ],
+    [
+      'What an eval is',
+      '<b>D-S-G-R</b>: Dataset, System, Grader, Report (“Don’t Skip Good Reports”)',
+    ],
+    [
+      'Tune vs measure',
+      '<b>“Practice papers vs the real exam.”</b> Never study the exam questions.',
+    ],
+    ['Strict vs lenient', '<b>“Bullseye vs on the board.”</b>'],
+    ['Gates', '<b>“Below today, above noise.”</b>'],
+    [
+      'Injection layers',
+      '<b>N-DOG</b>: Neutralise tags · Detect · Output check · Guard (and the human behind the dog)',
+    ],
+    [
+      'Security path, outside → in',
+      '<b>“Happy Llamas Rarely Push Into Our House”</b>: Headers · Login · Rate limit · PII · Injection · Output · Human',
+    ],
+    ['Login flow', '<b>“Code → Token → Cookie → Bearer.”</b>'],
+    ['401 vs 403', '<b>401 = “Who are you?”</b> · <b>403 = “I know you, but no.”</b>'],
+    ['Red-teaming', '<b>3 F</b>: Find · Fix the cause · Fresh-test with new attacks'],
+    ['Free tiers', '<b>“Free limits scale, not features.”</b>'],
+    ['Debugging', '<b>“Read the error, check what is really running, change one thing.”</b>'],
+  ],
+)}
+${key('A trick only helps if you can expand it: for each line, explain every word in one sentence.')}`,
+);
+
+H2(
+  '12.8',
+  'Top 30 interview questions with short answers',
+  `
+${table(
+  ['#', 'Question', 'Short answer'],
+  [
+    [
+      '1',
+      'Explain the system in one sentence.',
+      'An internal support tool: agents ask a RAG chat that answers from the help centre with citations, and a triage agent proposes category, priority and reply that a human approves.',
+    ],
+    [
+      '2',
+      'Why RAG instead of fine-tuning?',
+      'Answers must follow current articles and cite them; RAG updates by re-ingesting, costs little and shows sources.',
+    ],
+    [
+      '3',
+      'How do you avoid hallucinations?',
+      'Distance threshold (no relevant chunk → “not found” without an LLM call), answer only from numbered sources, cite every fact, grade facts in evals.',
+    ],
+    [
+      '4',
+      'How did you pick 0.70?',
+      'From measured distances of real questions: relevant chunks were below, off-topic above.',
+    ],
+    [
+      '5',
+      'Why pgvector?',
+      'One Postgres for tickets, approvals and vectors; transactions; HNSW index is fast enough for our size.',
+    ],
+    [
+      '6',
+      'Workflow or agent?',
+      'Workflow: fixed steps in code, one LLM step returning validated JSON. Predictable, testable, cheap.',
+    ],
+    [
+      '7',
+      'What if the LLM returns bad JSON?',
+      'Zod validation, one repair attempt with the errors, otherwise the run fails safely.',
+    ],
+    [
+      '8',
+      'How do you keep humans in control?',
+      'The agent only creates pending proposals; approve/reject with atomic claim, re-validation, one transaction, audit log.',
+    ],
+    [
+      '9',
+      'Two reviewers click approve at once?',
+      'A conditional UPDATE claims the row; one gets 200, the other 409.',
+    ],
+    [
+      '10',
+      'How do you know it works?',
+      'Held-out eval sets with a rubric: chat 38/38, triage 92% strict / 98% lenient over 3 runs, gates in scripts, offline tests in CI.',
+    ],
+    [
+      '11',
+      'Why not use the CSV labels?',
+      'They were random: no relation between text and label. We wrote our own rubric and labels, reviewed by a human.',
+    ],
+    [
+      '12',
+      'Strict vs lenient?',
+      'Strict = best label only; lenient = best or an accepted alternative. The gap = judgement calls.',
+    ],
+    [
+      '13',
+      'What does a confusion table show?',
+      'Which labels get mixed up; ours: almost all mistakes are “too high” priority.',
+    ],
+    [
+      '14',
+      'Why repeat runs?',
+      'LLMs are not deterministic; stability (37/40) shows where a human is most needed.',
+    ],
+    [
+      '15',
+      'You found a miss on the test set. Fix the prompt?',
+      'Not for that ticket: fix the general cause via the tune set or a code rule, then re-measure.',
+    ],
+    [
+      '16',
+      'How do you stop regressions?',
+      'Gates just below today’s scores; exit code 1 fails the run; offline tests on every PR.',
+    ],
+    [
+      '17',
+      'Why not run live evals in CI?',
+      'No database or keys in CI and the free quota allows ~2 runs a day; live evals run when prompts/models change.',
+    ],
+    [
+      '18',
+      'Where do you redact PII?',
+      'At the boundary on user text, before embedding, LLM and tracing; not on public help-centre articles.',
+    ],
+    [
+      '19',
+      'What can’t regex redaction catch?',
+      'Names and addresses: they need NER (e.g. Presidio).',
+    ],
+    [
+      '20',
+      'How do you defend against prompt injection?',
+      'Neutralise tags, detect patterns (flag), prompt rules + reminder, output checks, code guards, human approval.',
+    ],
+    [
+      '21',
+      'Block or flag suspicious input?',
+      'Flag where a human reviews; block only where an action runs automatically.',
+    ],
+    [
+      '22',
+      'How do you control cost and abuse?',
+      'Per-user rate limit (429 + Retry-After) and a daily token budget below the provider limit (503).',
+    ],
+    [
+      '23',
+      'Why not trust X-Forwarded-For?',
+      'Anyone can send it; trust it only from your own proxy.',
+    ],
+    [
+      '24',
+      'How does the API know the user?',
+      'Verifies the OIDC access token itself: signature (JWKS), issuer, expiry, azp; reads roles.',
+    ],
+    ['25', '401 or 403?', '401 = no valid token; 403 = valid token without the role.'],
+    [
+      '26',
+      'Why is the reviewer taken from the token?',
+      'The request body can be faked; the signed token can’t, so the audit log is trustworthy.',
+    ],
+    [
+      '27',
+      'How did you red-team it?',
+      '33 attacks in 12 families; fake system lines worked; fixed the cause (answer-v3); 3 new attacks held; 31/33; residual risks documented.',
+    ],
+    [
+      '28',
+      'Why not 100% on the red-team set?',
+      'Tuning to every known attack overfits; fix causes, add layers, document low-impact leftovers.',
+    ],
+    [
+      '29',
+      'What would you do with more budget?',
+      '$5 API credit for a Groq vs Claude comparison, an LLM judge, more eval runs, a classifier for injection.',
+    ],
+    [
+      '30',
+      'Biggest lesson?',
+      'Check the data and the grader before trusting a score, and keep the human in the loop for actions.',
+    ],
+  ],
+)}`,
+);
+
+H2(
+  '12.9',
+  'Common mistakes and debugging habits',
+  `
+${table(
+  ['Mistake we hit', 'Habit that prevents it'],
+  [
+    ['Trusting random CSV labels', 'Look at the data before trusting any metric'],
+    ['Tuning the prompt on the test set', 'Separate tune and measure sets'],
+    [
+      'Grader marked correct answers wrong (“**not**”, “80 %”)',
+      'Read failures before trusting a score; test the grader',
+    ],
+    [
+      '3 eval runs hit the free daily limit; 110 answers lost',
+      'Know the quota; always save partial results',
+    ],
+    ['Model wrote 【1】 instead of [1]', 'Test with the real model; normalise outputs'],
+    [
+      'Old test server still on the port (EADDRINUSE)',
+      'Check what is really running before trusting a test',
+    ],
+    [
+      'Staged the user’s untracked Postman folder',
+      'Stage exact paths; review the file list before committing',
+    ],
+    [
+      'Secret scan matched a common word',
+      'Check every match; stop the commit until it is explained',
+    ],
+    ['Trace held the raw ticket subject', 'Follow the text everywhere it goes, traces included'],
+    ['Reviewer name came from the request body', 'Identity only from a verified token'],
+    [
+      'Red-team checks would fail good answers (“arr” in “arrive”)',
+      'Make checks specific; read every failure',
+    ],
+    ['PDF said “wrote” but was old', 'Verify the output really changed'],
+  ],
+)}`,
+);
+
+H2(
+  '12.10',
+  'Explain it in 2 minutes (and in 30 seconds)',
+  `
+<h4>30 seconds</h4>
+<p class="pitch">“I built an internal support-triage assistant. Agents ask questions and get answers
+from the help centre with citations, using RAG on Postgres with pgvector. A triage workflow
+proposes category, priority and a reply draft, and a human approves every action. I measured it with
+held-out evals: chat 38 out of 38, triage 92% strict over three runs. Then I secured it: PII
+redaction, prompt-injection defences, rate limits, Keycloak login with roles, and a red-team set.”</p>
+<h4>2 minutes: add one sentence per point</h4>
+${table(
+  ['Point', 'Sentence to add'],
+  [
+    [
+      'Problem',
+      'Agents waste time searching articles and sorting tickets; mistakes in priority delay urgent cases.',
+    ],
+    [
+      'RAG',
+      'Help-centre articles are chunked and embedded; a distance threshold means “not found” instead of guessing.',
+    ],
+    [
+      'Agent',
+      'A workflow with validated JSON and code guards; it only proposes, humans approve atomically with an audit log.',
+    ],
+    [
+      'Evals',
+      'I wrote my own labelled sets because the CSV labels were random; gates and CI stop regressions.',
+    ],
+    [
+      'Findings',
+      'Mistakes are mostly over-prioritising; one takeover case was fixed with a code rule, not test tuning.',
+    ],
+    [
+      'Security',
+      'Defence in depth; the red-team found fake system messages worked, I fixed the cause and re-tested on new attacks.',
+    ],
+    [
+      'Trade-offs',
+      'Everything runs on free tiers: that limits how much I can measure, not what I could build.',
+    ],
+  ],
+)}`,
+);
+
+H2(
+  '12.11',
+  'Self-test (answers below)',
+  `
+<ol class="selftest">
+  <li>Draw the architecture from memory. Which part talks to Keycloak, and which to Groq?</li>
+  <li>What happens when no chunk is closer than 0.70?</li>
+  <li>Name the five approval rules (PARAA).</li>
+  <li>Why did we write our own labelled tickets?</li>
+  <li>Strict 92% vs lenient 98%: what does the gap mean?</li>
+  <li>Which tickets were unstable, and what do they have in common?</li>
+  <li>What is a gate, and why is it set below today’s score?</li>
+  <li>Why does CI not run the live eval?</li>
+  <li>Where exactly is PII redacted, and what is NOT redacted?</li>
+  <li>Name the four injection layers (N-DOG).</li>
+  <li>When do we flag and when would we block?</li>
+  <li>What do 429 and 503 mean in our API?</li>
+  <li>Walk through the login flow (Code → Token → Cookie → Bearer).</li>
+  <li>What does the API check in a token?</li>
+  <li>Viewer clicks approve. What happens, and where is it enforced?</li>
+  <li>What did red-teaming find, and how did we check the fix was general?</li>
+  <li>Name two accepted risks and their next steps.</li>
+  <li>What is the full eval cost on Groq and on Claude Haiku?</li>
+  <li>What would you change first with a small budget?</li>
+  <li>Give the 30-second pitch.</li>
+</ol>
+<h4>Answer key</h4>
+${table(
+  ['#', 'Answer (short)'],
+  [
+    [
+      '1',
+      'Web (Auth.js) talks to Keycloak; the AI package (via the API) talks to Groq and Voyage. See 12.1.',
+    ],
+    ['2', 'The fixed “not found” reply, without calling the LLM.'],
+    ['3', 'Pending only · Atomic claim · Re-validate edits · All-or-nothing transaction · Audit.'],
+    ['4', 'The CSV labels were random; scores against them would mean nothing.'],
+    ['5', 'Judgement calls: answers that are acceptable but not the single best label.'],
+    ['6', 'T005, T006, T024: all hard tickets.'],
+    [
+      '7',
+      'A minimum score that fails the command; below today so noise passes but real drops fail.',
+    ],
+    ['8', 'No database or keys in CI, and the free quota allows about two runs a day.'],
+    [
+      '9',
+      'At the start of answerQuestion / suggestTriage, on user text; help-centre articles are not redacted.',
+    ],
+    ['10', 'Neutralise tags · Detect patterns · Output check · Guard in code.'],
+    ['11', 'Flag when a human reviews (chat, triage); block only where actions run automatically.'],
+    ['12', '429 = too many requests per minute; 503 = daily token budget used up.'],
+    [
+      '13',
+      'Keycloak login → code back → web swaps code + secret for tokens → encrypted cookie → Bearer token to the API.',
+    ],
+    ['14', 'Signature (JWKS), issuer, expiry, azp (our client), then roles.'],
+    [
+      '15',
+      'The button is hidden; if called anyway the API returns 403 (requireRole). The API is the boundary.',
+    ],
+    [
+      '16',
+      'Fake [SYSTEM] lines worked; fixed the prompt (answer-v3) and detector; 3 new attacks written after the fix held; chat eval 38/38.',
+    ],
+    ['17', 'e.g. names not redacted → NER; counters in memory → Redis/Postgres (Task 9).'],
+    ['18', '≈ 47% of the free Groq day; ≈ $0.02 on Claude Haiku.'],
+    ['19', '$5 API credit for a Groq vs Claude comparison.'],
+    ['20', 'See 12.10.'],
+  ],
+)}`,
+);
+
+H2(
+  '12.12',
+  'Before Task 9: revision checklist and what comes next',
+  `
+${table(
+  ['#', 'I can…', 'Done'],
+  [
+    ['1', 'Draw the architecture and the three flows from memory', '☐'],
+    ['2', 'Explain the mind map, two minutes per branch', '☐'],
+    ['3', 'Say the numbers in 12.5 without looking', '☐'],
+    ['4', 'Explain five decisions from 12.6 with the “because”', '☐'],
+    ['5', 'Answer the top 30 questions out loud', '☐'],
+    ['6', 'Score at least 16/20 on the self-test', '☐'],
+    ['7', 'Give the 30-second and 2-minute pitch', '☐'],
+    ['8', 'Run the app, sign in as agent1 and viewer1, and explain what each can do', '☐'],
+  ],
+)}
+<h4>Next: Task 9, deployment</h4>
+${diagram(
+  `
+flowchart LR
+  code["Code (Tasks 0-8)"] --> img["9.1 Docker images<br/>api · web"]
+  img --> k8s["9.2 Kubernetes<br/>local cluster, $0"]
+  k8s --> helm["9.3 Helm chart<br/>config · secrets · probes"]
+  helm --> tf["9.4 Terraform<br/>Azure plan (not applied)"]
+  tf --> cd["9.5 CD pipeline<br/>build · test · deploy"]
+`,
+  'Planned order; you choose free local Kubernetes or paid Azure at the start of Task 9.',
+)}
+${key('When you can tick most boxes above, say <b>“start 9”</b>. Carry-overs from Task 8 (Keycloak production mode, shared rate-limit store) are part of Task 9.')}`,
+);
+
 /* ------------------------------------------------------------------ assemble */
 function renderToc() {
   return `<nav class="toc"><h2>Contents</h2><ol>${sections
@@ -3618,6 +4320,8 @@ const html = `<!doctype html>
   .qa-check ol { margin: 3px 0 0 18px; padding: 0; }
   .qa-check li { margin: 2px 0; }
   .qa-tip { padding: 5px 10px; border-top: 1px dashed var(--border); background: #fffaf0; font-size: 9.5pt; }
+  p.pitch { border-left: 4px solid var(--accent, #5b5bd6); padding: 8px 12px; background: #f6f6ff; font-style: italic; }
+  ol.selftest li { margin: 3px 0; }
   figure.diagram figcaption { color: var(--muted); font-size: 9pt; margin-top: 4px; }
   pre.mermaid { margin:0; background:none; }
   figure.code { border:1px solid var(--border); border-radius:8px; overflow:hidden; break-inside: auto; }
