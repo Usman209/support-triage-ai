@@ -121,6 +121,7 @@ const envSchema = z.object({
 
   // Cost and rate limits
   DAILY_BUDGET_USD: num(),
+  DAILY_TOKEN_BUDGET: int(),
   RATE_LIMIT_PER_MINUTE: int(),
 
   // Integrations
@@ -226,6 +227,8 @@ export const config = Object.freeze({
   },
   limits: {
     dailyBudgetUsd: env.DAILY_BUDGET_USD,
+    /** Max LLM tokens (input + output) per UTC day, per process; 0 = unlimited (task 8.3). */
+    dailyTokenBudget: env.DAILY_TOKEN_BUDGET,
     rateLimitPerMinute: env.RATE_LIMIT_PER_MINUTE,
   },
   integrations: {

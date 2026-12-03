@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Step 23 Rate limit and budget</title>
+    <link rel="stylesheet" href="../assets/style.css" />
+    <script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
+    <script src="../assets/diagram.js"></script>
+  </head>
+  <body>
+    <header class="top">
+      <div class="wrap">
+        <strong>support-triage-ai</strong>
+        <span class="crumbs"><a href="../index.html">Visual guide</a> › Step 23</span>
+        <span class="spacer"></span>
+        <button class="theme-btn" type="button">Light / dark</button>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <section class="hero">
+        <span class="eyebrow">Step 23 · Task 8.3</span>
+        <h1>Rate limit and daily token budget</h1>
+        <p class="lead">
+          429 when one client sends too much; 503 "daily limit" before the free LLM quota runs out.
+          Both fail early and politely.
+        </p>
+      </section>
+
+      <h2>1. Where the two checks sit</h2>
+      <div class="card diagram">
+        <pre class="mermaid">
+flowchart LR
+  b["Browser"] --> w["Next.js proxy<br/>adds X-Forwarded-For"]
+  w --> rl{"rate limit<br/>per client, 60 s"}
+  rl -->|over| r429["429<br/>Retry-After"]
+  rl -->|ok| route["/chat, /triage, ..."]
+  route --> bud{"daily token<br/>budget"}
+  bud -->|used up| r503["503<br/>daily limit"]
+  bud -->|ok| llm["Groq LLM<br/>tokens counted"]
+</pre>
+        <p class="caption">/health is never limited (load balancers and Kubernetes probes).</p>
+      </div>
+
+      <h2>2. Who is the client?</h2>
+      <div class="card diagram">
+        <pre class="mermaid">
+flowchart TB
+  req["Request"] --> lb{"from this machine<br/>(our web server)?"}
+  lb -->|yes| xff["use X-Forwarded-For<br/>(the browser's address)"]
+  lb -->|no| sock["use the socket address<br/>(ignore the header: it can be faked)"]
+  xff --> later["8.4: the user id instead"]
+  sock --> later
+</pre>
+      </div>
+
+      <h2>3. Live results</h2>
+      <div class="card table-wrap">
+        <table>
+          <tr>
+            <th>Check</th>
+            <th>Result</th>
+          </tr>
+          <tr>
+            <td>Limit 5, 7 requests</td>
+            <td>200 ×5, 429 ×2 (Retry-After: 59)</td>
+          </tr>
+          <tr>
+            <td>/health while limited</td>
+            <td>200</td>
+          </tr>
+          <tr>
+            <td>Budget 1 token, 2 chat calls</td>
+            <td>answer, then 503 budget_exceeded</td>
+          </tr>
+          <tr>
+            <td>Through web proxy, limit 3</td>
+            <td>200 ×3, 429 ×2; other browser 200</td>
+          </tr>
+        </table>
+      </div>
+
+      <h2>Files</h2>
+      <div class="card files">
+        <span class="file new">packages/ai/src/security/rate-limiter.ts</span>
+        <span class="file new">packages/ai/src/security/budget.ts</span>
+        <span class="file new">packages/ai/src/security/limits.test.ts</span>
+        <span class="file new">apps/api/src/middleware/rate-limit.test.ts</span>
+        <span class="file">apps/api/src/middleware/rate-limit.ts</span>
+        <span class="file">apps/api/src/middleware/error-handler.ts</span>
+        <span class="file">apps/api/src/app.ts</span>
+        <span class="file">packages/ai/src/providers/index.ts</span>
+        <span class="file">apps/web/src/lib/api-proxy.ts</span>
+      </div>
+
+      <h2>Problems and fixes</h2>
+      <div class="problem">
+        <div class="sym"><span class="label">Symptom</span>All browsers would share one limit</div>
+        <div class="cause">
+          <span class="label">Cause</span>The web server calls the API for every browser
+        </div>
+        <div class="fix">
+          <span class="label">Fix</span>Forward X-Forwarded-For; trust it only from loopback
+        </div>
+        <div class="lesson">Lesson: know who the client is before you limit it.</div>
+      </div>
+      <div class="problem">
+        <div class="sym"><span class="label">Symptom</span>Live test: every request 429</div>
+        <div class="cause">
+          <span class="label">Cause</span>An old test server still ran on the port (EADDRINUSE)
+        </div>
+        <div class="fix"><span class="label">Fix</span>Stop processes by port, repeat</div>
+        <div class="lesson">Lesson: make sure the server under test is really the new one.</div>
+      </div>
+
+      <div class="idea">
+        <strong>Interview line:</strong> "Every route except health has a per-client sliding-window
+        limit with 429 and Retry-After, and every LLM call passes a daily token budget set below the
+        provider's free quota, so we fail early with a clear 503 instead of random provider errors.
+        Counters are in memory today; with replicas they move to Redis."
+      </div>
+
+      <div class="pager">
+        <a href="../22-security-injection/index.html">← Step 22</a>
+        <a href="../index.html">Overview</a>
+      </div>
+      <p class="caption">
+        Text version:
+        <a href="../../learning/23-security-rate-limit.md"
+          >docs/learning/23-security-rate-limit.md</a
+        >
+      </p>
+    </main>
+  </body>
+</html>

@@ -185,9 +185,14 @@ flowchart LR
           <p>Neutralise tags, detect, output leak check, account-takeover consistency guard.</p>
           <span class="badge ok">Done</span>
         </a>
-        <div class="step disabled">
+        <a class="step" href="23-security-rate-limit/index.html">
           <span class="num">23</span> <strong>Task 8.3: Rate limit + daily budget</strong>
-          <p>Stop abuse and protect the free LLM quota.</p>
+          <p>429 per client per minute; 503 before the free LLM quota runs out.</p>
+          <span class="badge ok">Done</span>
+        </a>
+        <div class="step disabled">
+          <span class="num">24</span> <strong>Task 8.4: Login (OIDC) + roles</strong>
+          <p>Only signed-in agents can triage and approve.</p>
           <span class="badge todo">Next</span>
         </div>
       </div>

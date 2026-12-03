@@ -2,6 +2,7 @@
 // Callers use getChatProvider() / getEmbeddingProvider() and never import a vendor SDK.
 // Every provider is wrapped with a tracing decorator (see traced.ts).
 import { config } from '@sta/shared';
+import { budgetedChatProvider, DailyTokenBudget } from '../security/budget';
 import { AnthropicChatProvider } from './anthropic';
 import { GroqChatProvider } from './groq';
 import { OpenAIEmbeddingProvider } from './openai';
@@ -10,16 +11,21 @@ import { VoyageEmbeddingProvider } from './voyage';
 import type { ChatProvider, EmbeddingProvider } from './types';
 
 let chatProvider: ChatProvider | undefined;
+
+/** One daily token budget for every LLM call in this process (task 8.3). */
+export const chatBudget = new DailyTokenBudget(config.limits.dailyTokenBudget);
 let embeddingProvider: EmbeddingProvider | undefined;
 
 export function getChatProvider(): ChatProvider {
   if (chatProvider) return chatProvider;
   switch (config.llm.provider) {
     case 'anthropic':
-      chatProvider = tracedChatProvider(new AnthropicChatProvider());
+      chatProvider = tracedChatProvider(
+        budgetedChatProvider(new AnthropicChatProvider(), chatBudget),
+      );
       return chatProvider;
     case 'groq':
-      chatProvider = tracedChatProvider(new GroqChatProvider());
+      chatProvider = tracedChatProvider(budgetedChatProvider(new GroqChatProvider(), chatBudget));
       return chatProvider;
     case 'openai':
     case 'ollama':

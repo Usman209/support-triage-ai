@@ -16,7 +16,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "tsc -p tsconfig.json --noEmit && pnpm -r typecheck",
-    "test": "pnpm --filter @sta/ai test",
+    "test": "pnpm -r --if-present test",
     "infra:up": "docker compose --env-file .env -f infra/docker/docker-compose.yml up -d",
     "infra:up:langfuse-local": "docker compose --env-file .env -f infra/docker/docker-compose.yml --profile langfuse-local up -d",
     "infra:up:postgres-local": "docker compose --env-file .env -f infra/docker/docker-compose.yml --profile postgres-local up -d",

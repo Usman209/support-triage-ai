@@ -131,4 +131,9 @@
 | **Prompt injection**              | User text that tries to change the AI's rules ("ignore your instructions").                              |
 | **Prompt leak**                   | The model reveals its own instructions (system prompt) in an answer.                                     |
 | **Consistency guard**             | A code rule that makes the model's outputs agree with each other and with the rubric.                    |
+| **Rate limit**                    | A maximum number of requests per client per time window; above it the API answers 429.                   |
+| **Sliding window**                | Counts requests in the last N seconds (not per clock minute), so there is no burst at the boundary.      |
+| **Retry-After**                   | Response header telling the client how many seconds to wait before trying again.                         |
+| **Token budget**                  | A cap on LLM tokens per day; above it, calls are refused before reaching the provider.                   |
+| **X-Forwarded-For**               | Header in which a proxy passes on the original client's address. Can be faked: trust only your proxy.    |
 | **Exit code**                     | The number a command returns: 0 = success, anything else = failure. CI stops on a non-zero code.         |

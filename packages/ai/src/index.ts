@@ -1,5 +1,7 @@
 // Public entry point of the LLM layer.
-export { getChatProvider, getEmbeddingProvider } from './providers';
+export { chatBudget, getChatProvider, getEmbeddingProvider } from './providers';
+export { BudgetExceededError } from './security/budget';
+export { SlidingWindowLimiter } from './security/rate-limiter';
 export type * from './providers/types';
 export * from './rag';
 export * from './agents';

@@ -41,7 +41,8 @@ Read the steps in order. Each step file has the same sections:
 | 20  | [Task 7.5: Eval report and free-tier limits](20-eval-report.md)                  | Done    |
 | 21  | [Task 8.1: Security overview and PII redaction](21-security-pii.md)              | Done    |
 | 22  | [Task 8.2: Prompt-injection defence](22-security-injection.md)                   | Done    |
-| 23+ | Task 8.3–8.5 security (next), 9 deploy, 10 monitoring                            | Planned |
+| 23  | [Task 8.3: Rate limit and daily token budget](23-security-rate-limit.md)         | Done    |
+| 24+ | Task 8.4–8.5 security (next), 9 deploy, 10 monitoring                            | Planned |
 
 **Visual version:** open [docs/visual/index.html](../visual/index.html) in a browser for diagrams of
 each step (see the picture first, then read the text here).
