@@ -226,4 +226,11 @@ Tip: a strong answer has **what**, **why**, and **a trade-off**.
       numbers, durations, dates) as well as what must, and run it over the eval sets.
 104.  **What can't regex-based redaction catch?** Names and addresses: they need NER (e.g. Presidio).
 
+105.  **How do you defend against prompt injection?** Layers: delimit and neutralise user text,
+      detect known patterns, check outputs and actions in code, keep a human in the loop.
+106.  **Block or flag suspicious input?** Flag when a human reviews anyway; block only where an
+      action would run automatically. A false positive must not stop a real customer.
+107.  **Your code guard fixed a test-set miss: is that cheating?** Not if it enforces an existing
+      rule in general without looking at the test ticket; check it changes nothing else.
+
 <!-- New questions are added here as each task is built (RAG, agent, evals, security, deployment, monitoring). -->

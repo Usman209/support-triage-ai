@@ -26,7 +26,7 @@ Status: `[ ]` not started, `[~]` in progress, `[x]` done.
   - [x] 7.5 Report (`pnpm eval:report` → `evals/REPORT.md`), stability measured, free-tier limits documented
 - [~] **8. Security**: PII redaction, prompt-injection checks, auth (OIDC), rate limits, red-teaming
   - [x] 8.1 Threat model + PII redaction (`redactPII`: email, phone, card with Luhn, IBAN) before embedding, LLM and tracing
-  - [ ] 8.2 Prompt-injection defence + consistency guard (account takeover ⇒ critical)
+  - [x] 8.2 Prompt-injection defence (neutralise tags, detect, output leak check) + consistency guard (account takeover ⇒ critical)
   - [ ] 8.3 Rate limit + daily budget guard
   - [ ] 8.4 Login (OIDC) + roles
   - [ ] 8.5 Red-teaming (promptfoo) + security headers

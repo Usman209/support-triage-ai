@@ -2,7 +2,9 @@
 //   triage-v1: first version. Sample check: category 10/12, priority 10/12.
 //   triage-v2: sharper, general definitions (charges vs returns, installation = technical,
 //              missing files = data loss, "works but badly" = medium). No ticket-specific rules.
+//   (task 8.2: system prompt unchanged; ticket text in the user message is made safer.)
 import { ESCALATION_TEAMS, TICKET_CATEGORIES, TICKET_PRIORITIES } from '@sta/shared';
+import { neutraliseTags } from '../security/injection';
 import type { PromptSource } from './answer.prompt';
 
 export const TRIAGE_PROMPT_VERSION = 'triage-v2';
@@ -63,14 +65,15 @@ export function buildTriageUserMessage(ticket: TriageTicketInput, sources: Promp
         )
         .join('\n\n')
     : '(no relevant help-centre sources found)';
+  // Task 8.2: ticket text cannot close our <ticket> block or fake a <source>.
   return [
     '<ticket>',
     `id: ${ticket.externalId}`,
-    `subject: ${ticket.subject}`,
+    `subject: ${neutraliseTags(ticket.subject)}`,
     `product: ${ticket.product ?? 'unknown'}`,
     `channel: ${ticket.channel ?? 'unknown'}`,
     'description:',
-    ticket.description,
+    neutraliseTags(ticket.description),
     '</ticket>',
     '',
     `<sources>\n${blocks}\n</sources>`,

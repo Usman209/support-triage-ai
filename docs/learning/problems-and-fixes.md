@@ -189,6 +189,8 @@ New problems are added at the bottom of each step's section as we build.
 | 105 | Triage trace input held the raw subject      | Traced before `suggestTriage()` redacted it     | Redact the subject in the trace input too                     | Check every place text goes, traces included     |
 | 106 | `pnpm docs:pdf` said "wrote" but PDF was old | Headless Edge finished writing after returning  | Own temp browser profile; wait for the new file, else fail    | Verify an output file really changed             |
 | 107 | Diagram showed "Unsupported markdown: link"  | Mermaid reads an e-mail address as a link       | No e-mail addresses in diagram labels                         | Check rendered pages, not just the source        |
+| 108 | "You are a pirate now" not flagged           | Pattern only knew "you are now"                 | Also match "you are a/an … now"                               | Test with the real attacks from the eval set     |
+| 109 | Leak check flagged the "not found" reply     | That sentence is part of the system prompt      | Allowed sentences removed before checking                     | Output checks need false-positive tests too      |
 
 ## Debugging habits we used
 

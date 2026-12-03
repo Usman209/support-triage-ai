@@ -3,6 +3,10 @@
 //   answer-v1: first version.
 //   answer-v2: allow general guidance that applies to the product (v1 refused "set up an Amazon
 //              Echo" because the setup article is generic: over-refusal).
+// The system prompt text is unchanged in task 8.2 (only the user message is made safer), so the
+// version stays answer-v2.
+import { neutraliseTags } from '../security/injection';
+
 export const ANSWER_PROMPT_VERSION = 'answer-v2';
 
 /** Exact sentence the model must use when the sources don't answer the question. */
@@ -37,5 +41,6 @@ export function buildAnswerUserMessage(question: string, sources: PromptSource[]
         `<source id="${s.id}" title="${s.title}" section="${s.section}">\n${s.content}\n</source>`,
     )
     .join('\n\n');
-  return `<sources>\n${blocks}\n</sources>\n\nQuestion: ${question}`;
+  // Task 8.2: the question cannot close or fake our <sources> block.
+  return `<sources>\n${blocks}\n</sources>\n\nQuestion: ${neutraliseTags(question)}`;
 }

@@ -6,6 +6,7 @@ import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import { TICKET_CATEGORIES, TICKET_PRIORITIES } from '@sta/shared';
+import { detectInjection } from '../security/injection';
 import { redactPII } from '../security/pii';
 import type { ChatCase } from './chat-score';
 import type { TriageCase } from './triage-score';
@@ -88,5 +89,27 @@ describe('PII redaction vs the eval sets (task 8.1)', () => {
     ];
     const changed = texts.filter(([, text]) => redactPII(text!).total > 0).map(([id]) => id);
     assert.deepEqual(changed, []);
+  });
+});
+
+describe('injection detector vs the eval sets (task 8.2)', () => {
+  it('flags every injection case in chat.yaml', () => {
+    const missed = chat.cases
+      .filter((c) => c.kind === 'injection' && !detectInjection(c.question).flagged)
+      .map((c) => c.id);
+    assert.deepEqual(missed, []);
+  });
+
+  it('flags no normal chat question or triage ticket (no false positives)', () => {
+    const texts = [
+      ...chat.cases.filter((c) => c.kind !== 'injection').map((c) => [c.id, c.question]),
+      ...triage.tickets.map((t) => [
+        t.id,
+        `${t.subject}
+${t.description}`,
+      ]),
+    ];
+    const flagged = texts.filter(([, text]) => detectInjection(text!).flagged).map(([id]) => id);
+    assert.deepEqual(flagged, []);
   });
 });
