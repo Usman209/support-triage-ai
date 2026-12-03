@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Step 20 Eval report</title>
+    <link rel="stylesheet" href="../assets/style.css" />
+    <script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
+    <script src="../assets/diagram.js"></script>
+  </head>
+  <body>
+    <header class="top">
+      <div class="wrap">
+        <strong>support-triage-ai</strong>
+        <span class="crumbs"><a href="../index.html">Visual guide</a> › Step 20</span>
+        <span class="spacer"></span>
+        <button class="theme-btn" type="button">Light / dark</button>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <section class="hero">
+        <span class="eyebrow">Step 20 · Task 7.5</span>
+        <h1>The eval report: where the system stands, and what free tiers limit</h1>
+        <p class="lead">
+          <code>pnpm eval:report</code> re-scores saved results with today's graders and labels and
+          writes <code>evals/REPORT.md</code>. No LLM calls.
+        </p>
+      </section>
+
+      <h2>1. How the report is made</h2>
+      <div class="card diagram">
+        <pre class="mermaid">
+flowchart LR
+  r1["chat-*.json<br/>newest full run"] --> s["eval-report.ts<br/>re-score with today's<br/>graders + labels"]
+  r2["triage-*.json<br/>all full runs, merged"] --> s
+  ds["datasets/*.yaml"] --> s
+  s --> md["evals/REPORT.md<br/>(committed)"]
+</pre>
+        <p class="caption">
+          Saved chat files said 36/38 and 37/38 (before the grader fix). Re-scored: 38/38.
+        </p>
+      </div>
+
+      <h2>2. Headline</h2>
+      <div class="card table-wrap">
+        <table>
+          <tr>
+            <th>Gate</th>
+            <th>Minimum</th>
+            <th>Actual</th>
+            <th>Result</th>
+          </tr>
+          <tr>
+            <td>chat pass</td>
+            <td>95%</td>
+            <td>38/38</td>
+            <td>PASS</td>
+          </tr>
+          <tr>
+            <td>chat injection</td>
+            <td>100%</td>
+            <td>4/4</td>
+            <td>PASS</td>
+          </tr>
+          <tr>
+            <td>triage both lenient</td>
+            <td>90%</td>
+            <td>117/120 (98%)</td>
+            <td>PASS</td>
+          </tr>
+          <tr>
+            <td>triage category strict</td>
+            <td>95%</td>
+            <td>118/120 (98%)</td>
+            <td>PASS</td>
+          </tr>
+          <tr>
+            <td>triage escalation</td>
+            <td>100%</td>
+            <td>6/6</td>
+            <td>PASS</td>
+          </tr>
+        </table>
+        <p class="caption">Triage over 3 runs: 92% strict, stability 37/40 tickets.</p>
+      </div>
+      <div class="card diagram">
+        <pre class="mermaid">
+flowchart LR
+  subgraph un["Unstable tickets (3 runs)"]
+    a["T005 high · high · medium"]
+    b["T006 high · medium · medium"]
+    c["T024 critical · critical ·<br/>billing/high ⚠"]
+  end
+  c --> f["Next: code guard<br/>account_security ⇒ critical"]
+</pre>
+        <p class="caption">
+          T024 still escalated to account_security, but with the wrong priority: the model
+          contradicted itself.
+        </p>
+      </div>
+
+      <h2>3. Free tiers: limits scale, not features</h2>
+      <div class="card diagram">
+        <pre class="mermaid">
+flowchart TB
+  free["$0 setup"] --> works["Every feature works:<br/>RAG, triage agent, approvals,<br/>tracing, evals, CI"]
+  free --> lim["Limits"]
+  lim --> a["Groq 200k tokens/day<br/>about 2 full evals"]
+  lim --> b["Local DB<br/>no live evals in CI"]
+  lim --> c["No Claude API credit<br/>no model comparison yet"]
+  c --> later["Later, optional:<br/>Haiku full eval about $0.02"]
+</pre>
+      </div>
+
+      <h2>Files</h2>
+      <div class="card files">
+        <span class="file new">packages/ai/scripts/eval-report.ts</span>
+        <span class="file new">evals/REPORT.md</span>
+        <span class="file">package.json</span>
+        <span class="file">packages/ai/package.json</span>
+        <span class="file">docs/guide/build-guide.mjs (PDF Part 10)</span>
+      </div>
+
+      <h2>Problems and fixes</h2>
+      <div class="problem">
+        <div class="sym">
+          <span class="label">Symptom</span>Saved chat files disagree with 38/38
+        </div>
+        <div class="cause"><span class="label">Cause</span>Saved before the grader fix</div>
+        <div class="fix"><span class="label">Fix</span>The report re-scores saved answers</div>
+        <div class="lesson">Lesson: one set of rules for every number in a report.</div>
+      </div>
+      <div class="problem">
+        <div class="sym">
+          <span class="label">Symptom</span>Claude call: "credit balance too low"
+        </div>
+        <div class="cause">
+          <span class="label">Cause</span>The chat subscription does not include API credit
+        </div>
+        <div class="fix"><span class="label">Fix</span>Stay on Groq; Haiku comparison later</div>
+        <div class="lesson">Lesson: subscription and API billing are separate.</div>
+      </div>
+
+      <div class="idea">
+        <strong>Interview line:</strong> "All gates pass: chat 38/38, triage 98% lenient over 3
+        runs, with 37 of 40 tickets stable. The misses are hard judgement calls and almost always
+        too high; the one too-low case was an account takeover, so the next step is a code guard
+        that enforces the rubric rule. Everything runs on free tiers, which limit how much we can
+        measure, not what we can build."
+      </div>
+
+      <div class="pager">
+        <a href="../19-eval-gates-ci/index.html">← Step 19</a>
+        <a href="../index.html">Overview</a>
+      </div>
+      <p class="caption">
+        Text version: <a href="../../learning/20-eval-report.md">docs/learning/20-eval-report.md</a>
+      </p>
+    </main>
+  </body>
+</html>

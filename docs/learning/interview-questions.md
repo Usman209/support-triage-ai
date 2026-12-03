@@ -213,4 +213,11 @@ Tip: a strong answer has **what**, **why**, and **a trade-off**.
 98. **How do you eval another model without changing the app?** A per-process override applied
     before config loads, and the model name saved in every results file.
 
+99. **What goes into an eval report?** Setup (model, prompt and data versions), headline vs gates,
+    per-suite scores, misses with reasons, stability, cost, limits and next steps.
+100.  **Why re-score saved answers when writing the report?** So every number uses the same
+      grader and labels; old saved scores may come from an older grader.
+101.  **What can't you do on free tiers?** Scale and comparison: many repeated runs, live CI evals,
+      an LLM judge, model comparisons, big red-team runs. Features are not blocked.
+
 <!-- New questions are added here as each task is built (RAG, agent, evals, security, deployment, monitoring). -->

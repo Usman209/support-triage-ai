@@ -15,6 +15,7 @@
     "triage:check": "tsx scripts/triage-check.ts",
     "eval:chat": "tsx scripts/eval-chat.ts",
     "eval:triage": "tsx scripts/eval-triage.ts",
+    "eval:report": "tsx scripts/eval-report.ts",
     "test": "tsx --test \"src/**/*.test.ts\""
   },
   "dependencies": {

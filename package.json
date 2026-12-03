@@ -38,7 +38,8 @@
     "eval:triage": "pnpm --filter @sta/ai eval:triage",
     "eval": "tsx scripts/eval.ts",
     "eval:smoke": "pnpm dlx promptfoo@0.127.0 eval -c evals/promptfoo/promptfooconfig.yaml --no-cache",
-    "eval:smoke:view": "pnpm dlx promptfoo@0.127.0 view"
+    "eval:smoke:view": "pnpm dlx promptfoo@0.127.0 view",
+    "eval:report": "pnpm --filter @sta/ai eval:report && prettier --write evals/REPORT.md"
   },
   "devDependencies": {
     "@eslint/js": "^9.0.0",

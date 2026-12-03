@@ -121,4 +121,6 @@
 | **Offline eval check**            | A test of the eval code or data that needs no LLM (grader tests, dataset checks). Free; runs in CI.      |
 | **promptfoo**                     | Open-source eval tool: test cases in YAML, assertions, a results table, model comparisons.               |
 | **exec provider (promptfoo)**     | promptfoo runs a command for each test and reads its output; here, our own pipeline script.              |
+| **Eval report**                   | One page with setup, scores vs gates, misses, stability, cost, limits and next steps.                    |
+| **Free tier / quota**             | What a service gives without paying, e.g. tokens per day or requests per minute.                         |
 | **Exit code**                     | The number a command returns: 0 = success, anything else = failure. CI stops on a non-zero code.         |
